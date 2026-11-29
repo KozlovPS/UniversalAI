@@ -1,5 +1,22 @@
 @using UniversalAI.Core
 
+@if (Data.Weather?.Stages.FirstOrDefault(stage => stage.Id == Step?.Id) is { ReferenceWeather: { } reading } weatherStage)
+{
+    int passed = weatherStage.Checks.Count(check => check.Passed);
+    <section class="weather-readout" aria-label="Эталонные данные и проверки">
+        <h3>Ответы Open-Meteo</h3>
+        <p>@reading.Location.City · @(DateOnly.TryParseExact(reading.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.ToString("dd.MM.yyyy") : reading.Date)</p>
+        <dl>
+            <div><dt>Максимум</dt><dd>@reading.MaximumTemperature.ToString("0.##", WeatherCulture) @reading.TemperatureUnit</dd></div>
+            <div><dt>Осадки</dt><dd>@reading.PrecipitationSum.ToString("0.##", WeatherCulture) @(reading.PrecipitationUnit == "mm" ? "мм" : reading.PrecipitationUnit)</dd></div>
+        </dl>
+        @if (weatherStage.Checks.Count > 0)
+        {
+            <strong class="@(passed == weatherStage.Checks.Count ? "weather-checks-passed" : "weather-checks-partial")">@passed из @weatherStage.Checks.Count проверок пройдено</strong>
+        }
+    </section>
+}
+
 @if (Data.McpConnection(Step?.Id) is { } connection)
 {
     <section class="inspector-section">
@@ -23,8 +40,21 @@
 }
 @if (Data.Presentation?.Stages.FirstOrDefault(s => s.Id == Step?.Id) is { } stage && (stage.Changes.Count > 0 || stage.Metrics.Count > 0))
 {
-    <section class="inspector-section"><div class="inspector-section-title"><span>РЕЗУЛЬТАТЫ ЭТАПА</span><span>Сохранённые данные</span></div>
-        @foreach (var metric in stage.Metrics) { <div class="stage-metric"><span>@metric.Label</span><strong>@metric.Value</strong>@if (metric.Note != null) { <small>@metric.Note</small> }</div> }
+    <section class="inspector-section stage-results"><div class="inspector-section-title"><span>РЕЗУЛЬТАТЫ ЭТАПА</span><span>Сохранённые данные</span></div>
+        @foreach (var metric in stage.Metrics)
+        {
+            var checkClass = metric.Value switch
+            {
+                "Пройдена" => "result-pill result-passed",
+                "Не пройдена" or "Расхождение" => "result-pill result-failed",
+                _ => null
+            };
+            <div class="stage-metric @(checkClass != null ? "stage-check" : null)">
+                <span>@metric.Label</span>
+                <strong class="@checkClass">@metric.Value</strong>
+                @if (metric.Note != null) { <small>@metric.Note</small> }
+            </div>
+        }
         @foreach (var change in stage.Changes) { <div class="stage-change"><h4>@change.Label</h4><div><span>@(Data.HasMcpEvidence ? "Аргументы" : "Было")</span><p>@change.Before</p></div><div><span>@(Data.HasMcpEvidence ? "Результат" : "Стало")</span><p>@change.After</p></div></div> }
     </section>
 }
@@ -105,6 +135,7 @@
 }
 
 @code {
+    private static readonly CultureInfo WeatherCulture = CultureInfo.GetCultureInfo("ru-RU");
     [Parameter, EditorRequired] public ExperimentViewData Data { get; set; } = new();
     [Parameter] public ExperimentViewData.Step? Step { get; set; }
     [Parameter] public ExperimentViewData.Call? Call { get; set; }

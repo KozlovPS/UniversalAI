@@ -1,0 +1,19 @@
+<div class="panel lab-ribbon-sidebar">
+    <div class="lab-ribbon-background" aria-hidden="true">
+        <LabOrbitScene Variant="sidebar" Paused="_paused" />
+    </div>
+    @ChildContent
+    <div class="lab-ribbon-controls">
+        @FooterContent
+        <button type="button" class="secondary scene-pause" aria-label="Пауза анимации"
+                aria-pressed="@(_paused ? "true" : "false")" title="@(_paused ? "Возобновить анимацию" : "Приостановить анимацию")"
+                @onclick="() => _paused = !_paused"><span aria-hidden="true">@(_paused ? "▶" : "Ⅱ")</span></button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterContent { get; set; }
+
+    private bool _paused;
+}

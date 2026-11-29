@@ -1,5 +1,9 @@
-<aside class="panel chat-library" aria-label="Список диалогов">
-    <header class="chat-library-heading"><div><span class="eyebrow">ВАША ИСТОРИЯ</span><h2>Все диалоги <span>@Conversations.Count</span></h2></div><button class="secondary chat-refresh" title="Обновить список диалогов" aria-label="Обновить список диалогов" disabled="@Busy" @onclick="Refresh">↻</button></header>
+<aside class="chat-library" aria-label="Список диалогов">
+    <header class="chat-library-heading">
+        <h1>Диалоги <span class="pill" aria-label="Всего диалогов">@Conversations.Count</span></h1>
+        <button class="secondary chat-refresh" title="Обновить список диалогов" aria-label="Обновить список диалогов" disabled="@Busy" @onclick="Refresh">↻</button>
+    </header>
+    <button class="secondary chat-new" disabled="@Busy" @onclick="Create"><span aria-hidden="true">＋</span> Новый диалог</button>
     <label class="sr-only" for="conversation-search">Поиск диалогов</label><input id="conversation-search" type="search" placeholder="Название или модель…" @bind="_search" @bind:event="oninput" />
     <div class="chat-library-items">
         @if (Conversations.Count == 0) { <div class="chat-library-empty"><span>◌</span><p>Здесь появятся ваши диалоги.</p><small>Нажмите «Новый диалог», чтобы начать.</small></div> }
@@ -12,12 +16,12 @@
             </div>
         }
     </div>
-    <footer>Выберите диалог, чтобы прочитать сообщения.</footer>
 </aside>
 @code {
     [Parameter] public IReadOnlyList<ConversationInfo> Conversations { get; set; } = [];
     [Parameter] public int? SelectedId { get; set; }
     [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback Create { get; set; }
     [Parameter] public EventCallback<int> Select { get; set; }
     [Parameter] public EventCallback<ConversationInfo> Delete { get; set; }
     [Parameter] public EventCallback Refresh { get; set; }

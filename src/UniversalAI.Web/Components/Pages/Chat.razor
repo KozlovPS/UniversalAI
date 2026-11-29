@@ -11,7 +11,6 @@
 @inject IWorkspaceClient Workspace
 
 <PageTitle>Диалоги — UniversalAI</PageTitle>
-<div class="eyebrow">ВАШИ РАЗГОВОРЫ</div><div class="page-heading"><div><h1>Диалоги</h1><p class="muted">Просто напишите сообщение. Дополнительные возможности подключаются по желанию.</p></div><button @onclick="New" disabled="@Unavailable">Новый диалог +</button></div>
 @if (_error != null) { <p class="alert" role="alert">@_error</p> }
 @if (_deleteTarget is { } target)
 {
@@ -24,11 +23,13 @@
     </section></div>
 }
 <div class="chat-layout">
-<ConversationSidebar Conversations="_conversations" SelectedId="_current?.Id" Busy="Unavailable" Select="Open" Delete="RequestDelete" Refresh="RefreshList" />
-<div class="chat-content" aria-busy="@Unavailable">
+<LabRibbonSidebar>
+    <ConversationSidebar Conversations="_conversations" SelectedId="_current?.Id" Busy="Unavailable" Create="New" Select="Open" Delete="RequestDelete" Refresh="RefreshList" />
+</LabRibbonSidebar>
+<div class="chat-content" aria-busy="@(Unavailable ? "true" : "false")">
 @if (_current != null)
 {
-    <header class="panel chat-conversation-heading"><div><span class="eyebrow">ОТКРЫТЫЙ ДИАЛОГ</span><h2>@_current.Title</h2><p>@_total сообщений · @_current.Model</p></div><div class="actions"><button class="secondary" disabled="@Unavailable" @onclick="Branch">Создать ветку</button><button class="secondary" disabled="@Unavailable" @onclick="RefreshCurrent">Обновить</button></div></header>
+    <header class="panel chat-conversation-heading"><div><h2>@_current.Title</h2><p>@_total сообщений · @_current.Model</p></div><div class="actions"><button class="secondary" disabled="@Unavailable" @onclick="Branch">Создать ветку</button><button class="secondary" disabled="@Unavailable" @onclick="RefreshCurrent">Обновить</button></div></header>
     <details class="panel chat-settings"><summary>Настройки диалога <span>@_current.MemoryStrategy · @_current.AgentId</span></summary>
     <section class="stack">
         <div class="form-row"><label>Подключение<select @bind="_provider" disabled="@Unavailable" @bind:after="ProviderChanged">@foreach (var p in _providers) { <option value="@p.Id">@p.Name</option> }</select></label><label>Ответы<select @bind="_agent" disabled="@Unavailable">@foreach (var a in _agents.Where(a => a.Id is "direct" or "tools" or "evolving")) { <option value="@a.Id">@a.Name</option> }</select></label><label>Память<select @bind="_memory" disabled="@Unavailable"><option>Summary</option><option>SlidingWindow</option><option>StickyFacts</option><option>Layered</option></select></label></div>
@@ -126,9 +127,9 @@
     <details class="panel chat-modules" @key="_current.Id"><summary>Возможности диалога <span>@ModuleDescription</span></summary>
     <p class="muted">Для обычного разговора ничего подключать не нужно. Отключение сохраняет настройки и результаты модуля — к ним можно вернуться позже.</p>
     <div class="chat-module-list">
-        <div class="chat-module-card"><div><strong>Задачи</strong><p>План, утверждение, выполнение и проверка результата.</p></div><button class="secondary" disabled="@Unavailable" aria-pressed="@Modules.Tasks" @onclick='() => ToggleModule("tasks")'>@(Modules.Tasks ? "Отключить задачи" : "Подключить задачи")</button></div>
-        <div class="chat-module-card"><div><strong>Персонализация</strong><p>Ваши предпочтения к стилю и подробности ответов.</p></div><button class="secondary" disabled="@Unavailable" aria-pressed="@Modules.Personalization" @onclick='() => ToggleModule("profile")'>@(Modules.Personalization ? "Отключить персонализацию" : "Подключить персонализацию")</button></div>
-        <div class="chat-module-card"><div><strong>Инварианты</strong><p>Строгая проверка разрешённых решений. Этот режим имеет приоритет над задачами и свободным чатом.</p></div><button class="secondary" disabled="@Unavailable" aria-pressed="@Modules.Invariants" @onclick='() => ToggleModule("invariants")'>@(Modules.Invariants ? "Отключить инварианты" : "Подключить инварианты")</button></div>
+        <div class="chat-module-card"><div><strong>Задачи</strong><p>План, утверждение, выполнение и проверка результата.</p></div><button class="secondary" disabled="@Unavailable" aria-pressed="@(Modules.Tasks ? "true" : "false")" @onclick='() => ToggleModule("tasks")'>@(Modules.Tasks ? "Отключить задачи" : "Подключить задачи")</button></div>
+        <div class="chat-module-card"><div><strong>Персонализация</strong><p>Ваши предпочтения к стилю и подробности ответов.</p></div><button class="secondary" disabled="@Unavailable" aria-pressed="@(Modules.Personalization ? "true" : "false")" @onclick='() => ToggleModule("profile")'>@(Modules.Personalization ? "Отключить персонализацию" : "Подключить персонализацию")</button></div>
+        <div class="chat-module-card"><div><strong>Инварианты</strong><p>Строгая проверка разрешённых решений. Этот режим имеет приоритет над задачами и свободным чатом.</p></div><button class="secondary" disabled="@Unavailable" aria-pressed="@(Modules.Invariants ? "true" : "false")" @onclick='() => ToggleModule("invariants")'>@(Modules.Invariants ? "Отключить инварианты" : "Подключить инварианты")</button></div>
     </div>
     @if (Modules.Tasks)
     {
@@ -182,7 +183,7 @@
     }
     </details>
     <p class="chat-mode" role="status">@ModuleDescription</p>
-    <section class="panel messages" aria-live="polite">
+    <section class="panel messages" aria-live="polite" @ref="_messagePane">
         <div class="section-heading"><h2>Сообщения</h2><span class="muted">@_messages.Count / @_total</span></div>
         @if (_total > _messages.Count) { <button class="secondary" disabled="@Unavailable" @onclick="LoadEarlier">Показать предыдущие сообщения (@(_total - _messages.Count))</button> }
         @if (_messages.Count == 0) { <div class="empty"><span>◌</span><h3>Начните разговор</h3><p>Выберите подключение и модель, затем отправьте сообщение.</p></div> }
@@ -279,9 +280,29 @@
                 }
             </article>
         }
-        @if (_request != null) { <p class="muted">@(_mcpServerId == ManualReportsMcpServer.Id ? "Обрабатываем сообщение…" : "Ожидаем ответ модели…")</p> }
+        @if (_request != null)
+        {
+            <p class="chat-wait muted"><span aria-hidden="true"></span>@(_mcpServerId == ManualReportsMcpServer.Id ? "Обрабатываем сообщение…" : "Ожидаем ответ модели…")</p>
+        }
     </section>
-    <section class="panel composer"><label class="sr-only" for="message">Сообщение</label><textarea id="message" @ref="_composer" @bind="_input" @bind:event="oninput" rows="3" placeholder="Введите сообщение…" aria-describedby="composer-shortcuts" disabled="@Unavailable"></textarea><div id="composer-shortcuts" class="muted">Enter — отправить · Ctrl+Enter — новая строка</div><div class="section-heading"><span class="muted">@_model</span>@if (_request != null) { <button class="secondary" @onclick="Cancel">Отменить ожидание</button> } else { <button disabled="@(Unavailable || string.IsNullOrWhiteSpace(_input))" @onclick="Send">Отправить ↑</button> }</div></section>
+    <section class="panel composer">
+        <label class="sr-only" for="message">Сообщение</label>
+        <div class="composer-input">
+            <textarea id="message" @ref="_composer" @bind="_input" @bind:event="oninput" rows="2" placeholder="Введите сообщение…" aria-describedby="composer-shortcuts" disabled="@Unavailable"></textarea>
+            @if (_request != null)
+            {
+                <button class="secondary" @onclick="Cancel">Отменить ожидание</button>
+            }
+            else
+            {
+                <button disabled="@(Unavailable || string.IsNullOrWhiteSpace(_input))" @onclick="Send">Отправить ↑</button>
+            }
+        </div>
+        <div class="composer-meta muted">
+            <span id="composer-shortcuts">Enter — отправить · Ctrl+Enter — новая строка</span>
+            <span>@_model</span>
+        </div>
+    </section>
     <section class="panel"><details><summary>Память диалога</summary><h3>Summary</h3><pre>@(_current.Summary ?? "Пока не создано")</pre><h3>Sticky Facts</h3><pre>@_current.FactsJson</pre></details></section>
     @if (_turn != null)
     {
@@ -416,7 +437,12 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
             var conversation = await Workspace.GetAsync(id);
             var first = await Workspace.MessagesAsync(id, limit: 1);
             var page = await Workspace.MessagesAsync(id, Math.Max(0, first.Total - 100));
-            if (_current?.Id != id) { _invariantKey = ""; _invariantValue = ""; }
+            if (_current?.Id != id)
+            {
+                _invariantKey = "";
+                _invariantValue = "";
+                _positionNewMessages = true;
+            }
             checkMcp |= _mcpServerId != (conversation.McpServerId ?? "");
             _mcpServerId = conversation.McpServerId ?? "";
             Fill(conversation); _total = page.Total; _messages = page.Items.ToList(); _turn = null;
@@ -588,6 +614,8 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private sealed record VisibleMessage(ChatMessage Message, IReadOnlyList<ChatMessage> ToolResults);
     private void RequestDelete(ConversationInfo conversation) { if (!Unavailable) { _error = null; _deleteTarget = conversation; _focusDelete = true; } }
     private ElementReference _composer;
+    private ElementReference _messagePane;
+    private bool _positionNewMessages;
     private string? _boundComposerId;
     private IJSObjectReference? _composerModule;
     private DotNetObjectReference<Chat>? _composerReference;
@@ -600,6 +628,11 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
             _composerReference ??= DotNetObjectReference.Create(this);
             await _composerModule.InvokeVoidAsync("attach", _composer, _composerReference);
             _boundComposerId = _composer.Id;
+        }
+        if (_positionNewMessages && _current != null && _composerModule != null)
+        {
+            _positionNewMessages = false;
+            await _composerModule.InvokeVoidAsync("showLatest", _messagePane);
         }
     }
     [JSInvokable]
@@ -657,7 +690,16 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private async Task Send()
     {
         if (_current == null || Unavailable || string.IsNullOrWhiteSpace(_input)) return; _busy = true; _error = null; _request = new();
-        try { await SaveCore(); var turn = await Workspace.SendAsync(_current.Id, _input, _request.Token); _input = ""; await Open(_current.Id, checkMcp: false); _turn = turn; _conversations = await Workspace.ListAsync(); }
+        try
+        {
+            await SaveCore();
+            var turn = await Workspace.SendAsync(_current.Id, _input, _request.Token);
+            _input = "";
+            await Open(_current.Id, checkMcp: false);
+            _turn = turn;
+            _positionNewMessages = true;
+            _conversations = await Workspace.ListAsync();
+        }
         catch (OperationCanceledException) { _error = "Ожидание отменено. Отправленный текст сохранён в поле ввода."; }
         catch (Exception e) { _error = e.Message; }
         finally { _busy = false; _request.Dispose(); _request = null; }

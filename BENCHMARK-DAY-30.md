@@ -1,8 +1,10 @@
 # Бенчмарк дня 30 — Ожидается исходное задание
 
-Обновлено: 22.11.2026. Реализация: NOT_DEFINED. Статус дня: AWAITING_ASSIGNMENT. Scenario/scorer: Н/д.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; проверен 22.11.2026, раздел отсутствует.
-Карточка: [Day-30](D:/Codex/MyProjects/UniversalAI/Tasks/Day-30/TASK.MD).
+Обновлено 29.11.2026. Статус дня — AWAITING_ASSIGNMENT. Бенчмарк — NOT_DEFINED. Версии сценария и оценки — Н/д. Измерение — NOT_RUN.
+
+Источник сверён 29.11.2026. Исходный раздел отсутствует. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-30](D:/Codex/MyProjects/UniversalAI/Tasks/Day-30/TASK.MD).
 
 ## Исходное задание (дословно)
 

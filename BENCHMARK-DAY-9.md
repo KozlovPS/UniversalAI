@@ -1,8 +1,10 @@
 # Бенчмарк дня 9 — Управление контекстом: сжатие истории
 
-Обновлено: 22.11.2026. Реализация: VERIFIED_OFFLINE. Статус дня: DONE_REPORTED. Scenario/scorer: 2/1.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; прочитан 22.11.2026; SHA256 раздела 648f7a742a0e6ddca4c46dbd0eb679ef7786e797dd8007b9590fc75b3596871c.
-Карточка: [Day-09](D:/Codex/MyProjects/UniversalAI/Tasks/Day-09/TASK.MD).
+Обновлено 29.11.2026. Статус дня — DONE_REPORTED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 2/1. Измерение — COMPLETED (историческое); NOT_RUN v2.
+
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — 648f7a742a0e6ddca4c46dbd0eb679ef7786e797dd8007b9590fc75b3596871c. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-09](D:/Codex/MyProjects/UniversalAI/Tasks/Day-09/TASK.MD).
 
 ## Исходное задание (дословно)
 

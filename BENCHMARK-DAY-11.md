@@ -1,8 +1,10 @@
 # Бенчмарк дня 11 — Модель памяти ассистента
 
-Обновлено: 22.11.2026. Реализация: VERIFIED_OFFLINE. Статус дня: DONE_VERIFIED. Scenario/scorer: 2/1.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; прочитан 22.11.2026; SHA256 раздела cb1b9fa873ac7a8d814def483360a330157964ebf7482a8b666b2bc30e8f06e7.
-Карточка: [Day-11](D:/Codex/MyProjects/UniversalAI/Tasks/Day-11/TASK.MD).
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 2/1. Измерение — COMPLETED.
+
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — cb1b9fa873ac7a8d814def483360a330157964ebf7482a8b666b2bc30e8f06e7. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-11](D:/Codex/MyProjects/UniversalAI/Tasks/Day-11/TASK.MD).
 
 ## Исходное задание (дословно)
 
@@ -49,11 +51,15 @@ dotnet run --project UniversalAI.csproj -- --benchmark day11 --provider proxyapi
 
 ## Проверки и реальное измерение
 
-COMPLETED исторический v1: RunId 9a71ac3f647743efa482ec0a71fc95a1, .local/day11-measurements/runs/9a71ac3f647743efa482ec0a71fc95a1/, 24/24, 4783 API-токена. Текущий v2 без лимита ответа проверен offline; повторное реальное измерение v2 не выполнялось.
+Историческое измерение v1 дало 24 из 24 проверок и 4 783 API-токена. RunId 9a71ac3f647743efa482ec0a71fc95a1. Артефакты в .local/day11-measurements/runs/9a71ac3f647743efa482ec0a71fc95a1/. Результат текущей версии приведён в записи рабочего Web.
 
 Проверено 22.11.2026: dotnet build UniversalAI.sln --no-restore (0 ошибок/предупреждений); все UniversalAI.Checks (.local/course-checks-final.log); self-test Day9/Day10 (.local/course-day9-selftest.log, .local/course-day10-selftest.log). Verify-CourseWeb.ps1: числовая сортировка API/HTML, все 15 полных заданий без запуска, пять новых сценариев и настоящий перезапуск тестового серверного процесса с сохранением tool calls/results. Журнал .local/course-web.log; артефакты .local/checks/course-web-49642077833d4e698b3462b830b04a35/.
 
 В браузере проверены порядок day1–day15 и полный текст дня 2 в подготовке; снимок просмотрен. Мобильный viewport не проверялся. Использовались отдельные каталоги и процессы; основная БД/сервер пользователя не затрагивались. Сетевая/веб-проверка выполнена вне песочницы из-за сетевых ограничений и Windows DPAPI. Предыдущие неудачные проверки сохранены в журналах. Commit/push не выполнялись.
+
+## Запись рабочего Web
+
+22.11.2026, v2/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 24, ошибок — 0. Токены — 5479 входных и 1256 выходных. Проверки — 24 из 24. По 6 из 6 на каждом из четырёх этапов, включая последовательную очистку слоёв. [RunId 87e6e93e78e04ed48897a06b22eec9f3](http://localhost:5080/runs/87e6e93e78e04ed48897a06b22eec9f3) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/87e6e93e78e04ed48897a06b22eec9f3/artifacts/report.json)
 
 ## История и ограничения
 

@@ -4,33 +4,58 @@
 @inject IJSRuntime JS
 
 <div class="workbench @(Playback.ShowingAll ? "showing-all" : "is-replaying") @(Data.HasMcpEvidence ? "has-mcp-evidence" : "") @(Data.HasGuidedMcpFlow ? "composition-workbench" : "")">
-    <div class="stage-strip" aria-label="Этапы эксперимента">
-        <button class="stage-follow" @onclick="FollowStage">@(Active ? "● Текущий этап" : "↗ Последний этап")</button>
-        @foreach (var stage in Data.Steps)
-        {
-            <button class="stage-chip @(CurrentStep?.Id == stage.Id ? "selected" : "")" aria-pressed="@(CurrentStep?.Id == stage.Id)" @onclick="() => SelectStep(stage.Id)">
-                <span class="stage-index">@(Data.Steps.IndexOf(stage) + 1)</span><span><strong>@stage.Title</strong><small>@StageLabel(stage)</small></span>
-                <span class="stage-count" title="Сохранённые ответы этапа">@Data.Calls.Count(c => c.Step == stage.Id && c.Response != null)</span>
-            </button>
-        }
-    </div>
-    <div class="playback-bar" aria-label="Управление плавным просмотром">
-        <div class="playback-now"><span class="playback-orbit @(Playback.Playing && !Playback.ShowingAll ? "is-playing" : "")">@(Playback.ShowingAll ? "≡" : "▶")</span><div><span class="workbench-eyebrow">@PlaybackStatus</span><h3>@(CurrentStep?.Title ?? "Подготовка эксперимента")</h3></div><span class="playback-position" title="Показанные запросы / записанные запросы">@Playback.ShownResults <span>/ @Playback.Total</span></span></div>
-        <div class="playback-controls">
+    <div class="playback-deck @(Playback.Playing && !Playback.ShowingAll ? "is-playing" : "")">
+        <div class="stage-strip" role="group" aria-label="Этапы эксперимента">
+            <button class="stage-follow" @onclick="FollowStage">@(Active ? "● Текущий этап" : "↗ Последний этап")</button>
+            @foreach (var stage in Data.Steps)
+            {
+                <button class="stage-chip @(CurrentStep?.Id == stage.Id ? "selected" : "")" @key="stage.Id" aria-pressed="@(CurrentStep?.Id == stage.Id ? "true" : "false")" @onclick="() => SelectStep(stage.Id)">
+                    <span class="stage-index">@(Data.Steps.IndexOf(stage) + 1)</span><span><strong>@stage.Title</strong><small>@StageLabel(stage)</small></span>
+                    <span class="stage-count" title="Сохранённые ответы этапа">@Data.Calls.Count(c => c.Step == stage.Id && c.Response != null)</span>
+                </button>
+            }
+        </div>
+        <div class="playback-bar">
+            <div class="playback-controls" role="group" aria-label="Управление плавным просмотром">
+                <button class="screen-button playback-restart" aria-label="Повторить сначала" title="Воспроизвести сохранённые события без запросов к модели" disabled="@(!string.IsNullOrWhiteSpace(Search))" @onclick="Restart"><span aria-hidden="true">↺</span><span class="restart-text">Сначала</span></button>
+                <button class="screen-button playback-primary" aria-label="@PlayLabel" disabled="@(!string.IsNullOrWhiteSpace(Search))" @onclick="TogglePlayback">@(Playback.Playing && !Playback.ShowingAll && !Playback.AtEnd ? "Ⅱ Пауза" : "▶ Воспроизвести")</button>
+                <button class="screen-button" aria-label="Следующий шаг" title="Показать следующий вопрос, ответ или оценку" disabled="@(!CanAdvance)" @onclick="Next">Шаг →</button>
+                <label class="playback-speed">
+                    <span class="sr-only">Скорость просмотра</span>
+                    <select value="@Playback.Speed.ToString(CultureInfo.InvariantCulture)" @onchange="ChangeSpeed">
+                        @foreach (var speed in PlaybackSpeeds)
+                        {
+                            var value = speed.ToString(CultureInfo.InvariantCulture);
+                            <option value="@value">×@value.Replace('.', ',')</option>
+                        }
+                    </select>
+                </label>
+                <button class="screen-button playback-skip" aria-label="Показать всё" disabled="@Playback.ShowingAll" @onclick="ShowAll">Показать всё ↗</button>
+                <span class="playback-position" title="Показанные запросы / записанные запросы">@Playback.ShownResults <span>/ @Playback.Total</span></span>
+            </div>
+        </div>
+        <div class="playback-track" role="progressbar" aria-label="Позиция просмотра" aria-valuenow="@Playback.ShownResults" aria-valuemin="0" aria-valuemax="@Math.Max(1, Playback.Total)"><span style="width:@(Playback.Total == 0 ? 0 : 100 * Playback.ShownResults / Playback.Total)%"></span></div>
+        <div class="playback-statusline">
+            <span class="workbench-eyebrow"><i aria-hidden="true"></i>@PlaybackStatus</span>
             @LaunchAction
-            <button class="screen-button playback-primary" aria-label="@PlayLabel" disabled="@(!string.IsNullOrWhiteSpace(Search))" @onclick="TogglePlayback">@(Playback.Playing && !Playback.ShowingAll && !Playback.AtEnd ? "Ⅱ Пауза" : "▶ Смотреть")</button>
-            <button class="screen-button" aria-label="Следующий шаг" title="Показать следующий вопрос, ответ или оценку" disabled="@(!CanAdvance)" @onclick="Next">Шаг →</button>
-            <label class="playback-speed"><span class="sr-only">Скорость просмотра</span><select value="@Playback.Speed.ToString(CultureInfo.InvariantCulture)" @onchange="ChangeSpeed"><option value="0.5">×0,5</option><option value="1">×1</option><option value="2">×2</option></select></label>
-            <button class="screen-button playback-restart" aria-label="Повторить сначала" title="Воспроизвести сохранённые события без запросов к модели" disabled="@(!string.IsNullOrWhiteSpace(Search))" @onclick="Restart"><span aria-hidden="true">↺</span><span class="restart-text">Сначала</span></button>
-            <button class="screen-button playback-skip" aria-label="Показать всё" disabled="@Playback.ShowingAll" @onclick="ShowAll">Показать всё ↗</button>
         </div>
     </div>
-    <div class="playback-track" role="progressbar" aria-label="Позиция просмотра" aria-valuenow="@Playback.ShownResults" aria-valuemin="0" aria-valuemax="@Math.Max(1, Playback.Total)"><span style="width:@(Playback.Total == 0 ? 0 : 100 * Playback.ShownResults / Playback.Total)%"></span></div>
     @foreach (var notice in Data.Notices.Distinct()) { <p class="evidence-notice" role="status">@notice</p> }
     <div class="workbench-columns @(_mobileInspector ? "show-inspector" : "")">
         <section class="dialogue-pane" aria-label="Диалог эксперимента">
-            <header class="pane-heading"><div><span class="pane-icon">◌</span><strong>Диалог</strong><span class="pane-counter">@RevealedCalls.Count(c => c.Kind != "memory") / @StepCalls.Count(c => c.Kind != "memory")</span></div><button class="screen-button mobile-inspect" @onclick="() => _mobileInspector = true">Контекст и события →</button><span class="pane-caption">Вопрос → ответ → проверка</span></header>
-            <div class="conversation-stream" @key="(Data.HasGuidedMcpFlow && Playback.ShowingAll ? CurrentStep?.Id : null)" @ref="_stream" tabindex="0" aria-label="Вопросы и ответы этапа">
+            <header class="pane-heading">
+                <div>
+                    <svg class="pane-icon pane-icon-log" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect x="4" y="3" width="16" height="18" rx="3" />
+                        <path d="M8 8h.5M11.5 8H16M8 12h.5M11.5 12H16M8 16h.5M11.5 16H16" />
+                    </svg>
+                    <strong>Журнал выполнения</strong>
+                    <span class="pane-counter">@RevealedCalls.Count(c => c.Kind != "memory") / @StepCalls.Count(c => c.Kind != "memory")</span>
+                </div>
+                <button class="screen-button mobile-inspect" @onclick="() => _mobileInspector = true">Контекст и события →</button>
+                <span class="pane-caption">Вопрос → ответ → проверка</span>
+            </header>
+            <div class="conversation-stream screen-reveal" @key="CurrentStep?.Id" @ref="_stream" tabindex="0" aria-label="Вопросы и ответы этапа">
                 @if (OrchestrationStage is { } orchestration && ShowStageEvidence)
                 {
                     <McpOrchestrationFlow Stage="orchestration" RunId="RunId" />
@@ -39,9 +64,15 @@
                 {
                     <McpCompositionFlow Stage="composition" RunId="RunId" />
                 }
-                @if (!Playback.ShowingAll && Playback.Phase == ExperimentPlayback.Reveal.Stage && string.IsNullOrWhiteSpace(Search))
+                @if (StageArrivalVisible)
                 {
-                    <div class="stage-arrival reveal-enter" @key="CurrentStep?.Id"><span class="stage-arrival-number">@(CurrentStep == null ? "◌" : (Data.Steps.IndexOf(CurrentStep) + 1).ToString("D2"))</span><span class="workbench-eyebrow">@(Playback.Playing ? "ПЕРЕХОД К ЭТАПУ" : "ЭТАП ВЫБРАН · ПРОСМОТР НА ПАУЗЕ")</span><h3>@(CurrentStep?.Title ?? "Ожидание первого события")</h3><p>@(CurrentStep?.Description ?? "Новые запросы появятся здесь по мере выполнения.")</p><small>Контекст и изменения памяти — в инспекторе →</small></div>
+                    <div class="stage-arrival reveal-enter" @key="CurrentStep?.Id">
+                        <span class="stage-arrival-number">@(CurrentStep == null ? "◌" : (Data.Steps.IndexOf(CurrentStep) + 1).ToString("D2"))</span>
+                        <span class="workbench-eyebrow">@(Playback.Playing ? "ПЕРЕХОД К ЭТАПУ" : "ЭТАП ВЫБРАН · ПРОСМОТР НА ПАУЗЕ")</span>
+                        <h3>@(CurrentStep?.Title ?? "Ожидание первого события")</h3>
+                        <p>@(CurrentStep?.Description ?? "Новые запросы появятся здесь по мере выполнения.")</p>
+                        <small>Контекст и изменения памяти — в инспекторе →</small>
+                    </div>
                 }
                 else if (!VisibleCalls.Any() && Playback.Current?.Kind != "memory" && !Data.HasGuidedMcpFlow)
                 {
@@ -50,12 +81,12 @@
                 @foreach (var call in VisibleCalls)
                 {
                     <article class="exchange reveal-enter @(SelectedCall?.Number == call.Number ? "is-inspected" : "")" @key="call.Number">
-                        <div class="exchange-heading"><span>ЗАПРОС @call.Number.ToString("D2")</span><span>@call.Request.Model</span><button class="inspect-call" aria-label="@($"Контекст запроса {call.Number}")" aria-pressed="@(SelectedCall?.Number == call.Number)" @onclick="() => Inspect(call.Number)">Контекст ↗</button></div>
-                        <div class="speech speech-user"><span class="speaker-avatar">В</span><div><span class="speaker-label">Вопрос / вход</span><div class="speech-text">@Question(call)</div></div></div>
+                        <div class="exchange-heading"><span>ЗАПРОС @call.Number.ToString("D2")</span><span>@call.Request.Model</span><button class="inspect-call" aria-label="@($"Контекст запроса {call.Number}")" aria-pressed="@(SelectedCall?.Number == call.Number ? "true" : "false")" @onclick="() => Inspect(call.Number)">Контекст ↗</button></div>
+                        <div class="speech speech-user"><span class="speaker-avatar" aria-hidden="true">В</span><div><span class="speaker-label">Вопрос / вход</span><div class="speech-text">@Question(call)</div></div></div>
                         @if (call.HttpRequestBody != null)
                         {
-                            <section class="request-evidence" aria-label="HTTP-запрос к модели">
-                                <h4>Схемы инструментов в запросе</h4>
+                            <details class="request-evidence">
+                                <summary>Схемы инструментов в запросе</summary>
                                 @foreach (var tool in call.HttpTools)
                                 {
                                     <div class="request-tool-schema">
@@ -78,11 +109,11 @@
                                     <summary>Тело HTTP-запроса</summary>
                                     <pre>@call.HttpRequestBody</pre>
                                 </details>
-                            </section>
+                            </details>
                         }
                         @if (Playback.AnswerVisible(call))
                         {
-                            <div class="speech speech-assistant reveal-enter"><span class="speaker-avatar">AI</span><div><span class="speaker-label">@(call.Kind == "task-intent" ? "Предложение действия, переход проверяет код" : "Модель")</span><div class="speech-text">@(call.Kind == "task-intent" && call.Response?.ToolCalls.Count > 0 ? string.Join("; ", call.Response.ToolCalls.Select(t => t.Function.Arguments)) : call.Response?.Content ?? call.Error ?? (Active ? "Ожидание ответа…" : "Ответ не сохранён · прогон остановлен или прерван"))</div></div></div>
+                            <div class="speech speech-assistant reveal-enter"><span class="speaker-avatar" aria-hidden="true">AI</span><div><span class="speaker-label">@(call.Kind == "task-intent" ? "Предложение действия, переход проверяет код" : "Ответ модели")</span><div class="speech-text">@(call.Kind == "task-intent" && call.Response?.ToolCalls.Count > 0 ? string.Join("; ", call.Response.ToolCalls.Select(t => t.Function.Arguments)) : call.Response?.Content ?? call.Error ?? (Active ? "Ожидание ответа…" : "Ответ не сохранён · прогон остановлен или прерван"))</div></div></div>
                             @if (call.HttpRequestBody != null && call.Response is { ToolCalls.Count: > 0 } response)
                             {
                                 <section class="request-evidence" aria-label="Вызовы, выбранные моделью">
@@ -114,7 +145,18 @@
             </div>
         </section>
         <aside class="inspector-pane" aria-label="Технический разбор">
-            <header class="pane-heading"><div><span class="pane-icon">⌘</span><strong>Контекст и события</strong></div><button class="screen-button mobile-inspect" @onclick="() => _mobileInspector = false">← Диалог</button><span class="pane-caption">Инспектор</span></header>
+            <header class="pane-heading">
+                <div>
+                    <svg class="pane-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M8 3H6a3 3 0 0 0-3 3v2m13-5h2a3 3 0 0 1 3 3v2M3 16v2a3 3 0 0 0 3 3h2m8 0h2a3 3 0 0 0 3-3v-2" />
+                        <circle cx="12" cy="12" r="4" />
+                        <path d="m15 15 2 2" />
+                    </svg>
+                    <strong>Контекст и события</strong>
+                </div>
+                <button class="screen-button mobile-inspect" @onclick="() => _mobileInspector = false">← Диалог</button>
+                <span class="pane-caption">Инспектор</span>
+            </header>
             <div class="inspector-scroll" tabindex="0">
                 <div class="context-reveal reveal-enter" @key="CurrentStep?.Id"><ExperimentContext Data="Data" Step="CurrentStep" Call="InspectionCall" /></div>
                 <section class="inspector-section"><div class="inspector-section-title"><span>ПОКАЗАННЫЕ СОБЫТИЯ ЭТАПА</span><span>@RevealedCalls.Count / @StepCalls.Count</span></div>
@@ -145,6 +187,7 @@
     private int? _call;
     private bool _mobileInspector, _scrollPending = true, _wasFollowing, _disposed;
     private double _elapsed;
+    private static readonly double[] PlaybackSpeeds = [0.1, 0.2, 0.5, 1, 2];
     private readonly CancellationTokenSource _lifetime = new();
     private static readonly JsonSerializerOptions SchemaJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private Task? _timer;
@@ -186,6 +229,7 @@
     private ExperimentViewData.Call? InspectionCall => SelectedCall is { } call ? call with { Response = Playback.AnswerVisible(call) ? call.Response : null, Error = Playback.AnswerVisible(call) ? call.Error : null, Expected = Playback.ResultVisible(call) ? call.Expected : null, Passed = Playback.ResultVisible(call) ? call.Passed : null } : null;
     private IEnumerable<ExperimentViewData.Call> VisibleCalls => RevealedCalls.Where(c => c.Kind != "memory" && (string.IsNullOrWhiteSpace(Search) || Question(c).Contains(Search, StringComparison.OrdinalIgnoreCase) || (c.Response?.Content.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Expected?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false)));
     private bool CanAdvance => !Playback.ShowingAll && !Playback.AtEnd && Playback.Current != null && !(Playback.Phase == ExperimentPlayback.Reveal.Question && Playback.Current.Response == null && Playback.Current.Error == null && Active);
+    private bool StageArrivalVisible => !Playback.ShowingAll && Playback.Phase == ExperimentPlayback.Reveal.Stage && string.IsNullOrWhiteSpace(Search);
     private string PlayLabel => Playback.ShowingAll || Playback.AtEnd ? "Начать воспроизведение" : Playback.Playing ? "Пауза просмотра" : "Продолжить просмотр";
     private string PlaybackStatus => Playback.ShowingAll ? "ВЕСЬ СОХРАНЁННЫЙ ВЫВОД" : Playback.AtEnd ? "ПРОСМОТР ЗАВЕРШЁН" : !Playback.Playing ? "ПРОСМОТР НА ПАУЗЕ" : Playback.Current == null ? "ОЖИДАЕМ СОБЫТИЯ" : Playback.Phase switch { ExperimentPlayback.Reveal.Stage => "ПЛАВНЫЙ ПРОСМОТР · ЭТАП", ExperimentPlayback.Reveal.Question => "ПЛАВНЫЙ ПРОСМОТР · ВОПРОС", ExperimentPlayback.Reveal.Answer => "ПЛАВНЫЙ ПРОСМОТР · ОТВЕТ", _ => "ПЛАВНЫЙ ПРОСМОТР · РЕЗУЛЬТАТ" };
     private static string Question(ExperimentViewData.Call call) => call.Request.Messages.LastOrDefault(m => m.Role == "user")?.Content ?? call.Request.Messages.LastOrDefault()?.Content ?? "Пустой вход";
@@ -222,7 +266,12 @@
     private void Restart() { Playback.Restart(); _call = null; _step = null; _elapsed = 0; _scrollPending = true; }
     private void TogglePlayback() { if (Playback.Playing && !Playback.ShowingAll && !Playback.AtEnd) Playback.Pause(); else { Playback.Play(); _elapsed = 0; _call = null; } }
     private void Next() { Playback.Pause(); Playback.Advance(); _elapsed = 0; _call = null; _scrollPending = true; }
-    private void ChangeSpeed(ChangeEventArgs args) { if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var speed) && speed is 0.5 or 1 or 2) Playback.Speed = speed; }
+    private void ChangeSpeed(ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var speed) &&
+            PlaybackSpeeds.Contains(speed))
+            Playback.Speed = speed;
+    }
     private async Task AnimateAsync()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
@@ -254,7 +303,12 @@
         if (!_scrollPending || !Follow || !string.IsNullOrWhiteSpace(Search)) return;
         _scrollPending = false;
         if (Data.HasGuidedMcpFlow && Playback.ShowingAll) return;
-        try { _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./experiment-screen.js"); await _module.InvokeVoidAsync("followOutput", _stream, !Playback.ShowingAll); }
+        try
+        {
+            var showStage = StageArrivalVisible;
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./experiment-screen.js");
+            await _module.InvokeVoidAsync("followOutput", _stream, !Playback.ShowingAll && !showStage, showStage);
+        }
         catch (JSDisconnectedException) { }
     }
     public async ValueTask DisposeAsync()

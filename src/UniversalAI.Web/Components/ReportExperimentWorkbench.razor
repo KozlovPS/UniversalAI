@@ -7,7 +7,7 @@
         @foreach (var stage in Stages)
         {
             <button class="stage-chip @(Selected?.Id == stage.Id ? "selected" : "")" type="button"
-                    aria-pressed="@(Selected?.Id == stage.Id)" @onclick="() => Select(stage.Id)">
+                    aria-pressed="@(Selected?.Id == stage.Id ? "true" : "false")" @onclick="() => Select(stage.Id)">
                 <span class="stage-index">@(Stages.IndexOf(stage) + 1)</span>
                 <span><strong>@stage.Title</strong><small>@StageStatus(stage.Id)</small></span>
             </button>

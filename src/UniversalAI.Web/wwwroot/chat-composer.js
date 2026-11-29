@@ -33,6 +33,10 @@ export function detach(textarea) {
     handlers.delete(textarea);
 }
 
+export function showLatest(pane) {
+    if (pane) pane.scrollTop = pane.scrollHeight;
+}
+
 export function downloadJson(filename, content) {
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');

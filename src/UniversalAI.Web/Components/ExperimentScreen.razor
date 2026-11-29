@@ -4,8 +4,15 @@
 
 <section class="experiment-screen @(_recording ? "is-recording" : "")" style="--console-font:@(_fontSize)px" @ref="_screen" aria-label="Демонстрационный экран эксперимента">
     <header class="screen-heading">
-        <div class="screen-identity"><div class="screen-kicker"><span class="screen-signal @(Active ? "is-live" : "")"></span>@Run.BenchmarkId.ToUpperInvariant() <span>/</span> ЛАБОРАТОРИЯ ЭКСПЕРИМЕНТОВ</div><h2>@(Run.BenchmarkId == "day18" ? "Планировщик и фоновые задачи" : Run.Model)</h2><p>@(Run.BenchmarkId == "day18" ? "Изолированный Web · MCP" : Run.Provider.Name) <span>·</span> @Run.Id[..8] <span>·</span> @Run.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</p></div>
-        <div class="screen-status"><span class="badge @Run.Status.ToString().ToLowerInvariant()">@RunLabels.Status(Run.Status)</span>@Actions<button class="screen-button" @onclick="ToggleRecording" aria-pressed="@_recording" aria-label="@(_recording ? "Выйти из режима записи" : "Режим записи")"><span class="recording-label">@(_recording ? "Выйти из режима записи ↙" : "Режим записи ↗")</span><span class="recording-short">@(_recording ? "Закрыть ↙" : "Экран ↗")</span></button></div>
+        <div class="screen-identity">
+            <div class="screen-kicker">@(Run.BenchmarkId.StartsWith("day", StringComparison.OrdinalIgnoreCase) && int.TryParse(Run.BenchmarkId.AsSpan(3), out var day) ? $"День {day}" : Run.BenchmarkId.ToUpperInvariant())</div>
+            <h2>@(Data.Weather != null ? "Архив погоды через MCP" : string.IsNullOrWhiteSpace(BenchmarkTitle) ? Run.Model : BenchmarkTitle)</h2>
+            <p>@(Run.BenchmarkId == "day18" ? "Изолированный Web · MCP" : $"{Run.Model} · {Run.Provider.Name} · {Run.CompletedCalls} вызовов API")</p>
+        </div>
+        <div class="screen-aurora" aria-hidden="true">
+            <LabOrbitScene Variant="ribbon" />
+        </div>
+        <div class="screen-status"><span class="badge @Run.Status.ToString().ToLowerInvariant()">@RunLabels.Status(Run.Status)</span>@Actions<button class="screen-button" @onclick="ToggleRecording" aria-pressed="@(_recording ? "true" : "false")" aria-label="@(_recording ? "Выйти из режима записи" : "Режим записи")"><span class="recording-label">@(_recording ? "Выйти из режима записи ↙" : "Режим записи ↗")</span><span class="recording-short">@(_recording ? "Закрыть ↙" : "Экран ↗")</span></button></div>
     </header>
     <div class="screen-metrics">
         @if (Run.BenchmarkId == "day18")
@@ -13,12 +20,9 @@
             var checks = Data.Scheduling?.Stages.SelectMany(stage => stage.Checks).ToArray() ?? [];
             <div><span>ПРОЙДЕНО ПРОВЕРОК</span><strong>@checks.Count(check => check.Passed)</strong></div>
         }
-        else
-        {
-            <div><span>ВЫЗОВЫ API</span><strong>@Run.CompletedCalls</strong></div>
-        }
         <div><span>ВРЕМЯ</span><strong>@Duration</strong></div>
         <div><span>ФАЙЛЫ</span><strong>@ArtifactCount</strong></div>
+        <div><span>ПРОГОН</span><strong title="@Run.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")">@Run.Id[..8]</strong></div>
         <div class="screen-update"><span>@(RefreshError == null ? Active ? "ОБНОВЛЕНИЕ КАЖДЫЕ 2 СЕК" : "ДАННЫЕ ОБНОВЛЕНЫ" : "ОБНОВЛЕНИЕ НЕДОСТУПНО")</span><strong>@(UpdatedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—")</strong></div>
     </div>
     @if (OrchestrationFailure is { } failure)
@@ -28,22 +32,26 @@
     else if (Run.Error != null) { <div class="screen-notice" role="status">@Run.Error</div> }
     @if (RefreshError != null) { <div class="screen-notice" role="alert">@RefreshError · Показаны последние полученные данные.</div> }
     <nav class="screen-tabs" aria-label="Информация эксперимента">
-        <button class="@TabClass("log")" aria-pressed='@(_tab == "log")' @onclick='() => SelectTab("log")'>Ход эксперимента @if (Run.BenchmarkId != "day18") { <span>@Data.Calls.Count</span> }</button>
-        @if (Memory != null && ShowMemory) { <button class="@TabClass("memory")" aria-pressed='@(_tab == "memory")' @onclick='() => SelectTab("memory")'>Память и этапы</button> }
-        <button class="@TabClass("report")" aria-pressed='@(_tab == "report")' @onclick='() => SelectTab("report")'>Итоговый отчёт</button>
-        <button class="@TabClass("lesson")" aria-pressed='@(_tab == "lesson")' @onclick='() => SelectTab("lesson")'>Задание дня</button>
-        <button class="@TabClass("scenario")" aria-pressed='@(_tab == "scenario")' @onclick='() => SelectTab("scenario")'>Сценарий эксперимента</button>
-        <button class="@TabClass("results")" aria-pressed='@(_tab == "results")' @onclick='() => SelectTab("results")'>Файлы <span>@ArtifactCount</span></button>
-        <button class="@TabClass("settings")" aria-pressed='@(_tab == "settings")' @onclick='() => SelectTab("settings")'>Условия</button>
+        <button class="@TabClass("log")" aria-pressed='@(_tab == "log" ? "true" : "false")' @onclick='() => SelectTab("log")'>Ход эксперимента @if (Run.BenchmarkId != "day18") { <span>@Data.Calls.Count</span> }</button>
+        @if (Memory != null && ShowMemory) { <button class="@TabClass("memory")" aria-pressed='@(_tab == "memory" ? "true" : "false")' @onclick='() => SelectTab("memory")'>Память и этапы</button> }
+        <button class="@TabClass("report")" aria-pressed='@(_tab == "report" ? "true" : "false")' @onclick='() => SelectTab("report")'>Итоговый отчёт</button>
+        <button class="@TabClass("lesson")" aria-pressed='@(_tab == "lesson" ? "true" : "false")' @onclick='() => SelectTab("lesson")'>Задание дня</button>
+        <button class="@TabClass("scenario")" aria-pressed='@(_tab == "scenario" ? "true" : "false")' @onclick='() => SelectTab("scenario")'>Сценарий эксперимента</button>
+        <button class="@TabClass("results")" aria-pressed='@(_tab == "results" ? "true" : "false")' @onclick='() => SelectTab("results")'>Файлы <span>@ArtifactCount</span></button>
+        <button class="@TabClass("settings")" aria-pressed='@(_tab == "settings" ? "true" : "false")' @onclick='() => SelectTab("settings")'>Условия</button>
     </nav>
     @if (_tab == "log")
     {
         <div class="console-toolbar">
-            <div class="view-switch" aria-label="Представление журнала"><button class="@(_structured ? "selected" : "")" aria-pressed="@_structured" @onclick="() => SetView(true)">◫ Разбор</button><button class="@(!_structured ? "selected" : "")" aria-pressed="@(!_structured)" @onclick="() => SetView(false)">≡ Исходный журнал</button></div>
+            <div class="view-switch" role="group" aria-label="Представление журнала"><button class="@(_structured ? "selected" : "")" aria-pressed="@(_structured ? "true" : "false")" @onclick="() => SetView(true)">Разбор</button><button class="@(!_structured ? "selected" : "")" aria-pressed="@(!_structured ? "true" : "false")" @onclick="() => SetView(false)">Исходный журнал</button></div>
             <label class="console-search"><span class="sr-only">@SearchLabel</span><input placeholder="@(SearchLabel + "…")" @bind="_search" @bind:event="oninput" /></label>
             <div class="console-text-size"><button class="screen-button" aria-label="Уменьшить текст" disabled="@(_fontSize <= 13)" @onclick="() => _fontSize--">A−</button><span>@_fontSize</span><button class="screen-button" aria-label="Увеличить текст" disabled="@(_fontSize >= 24)" @onclick="() => _fontSize++">A+</button></div>
-            @if (!_structured) { <button class="screen-button" aria-pressed="@_readable" title="Показывать Unicode-последовательности как буквы. Скачиваемый файл сохраняет исходный текст." @onclick="() => _readable = !_readable">@(_readable ? "Читаемый текст ✓" : "Исходный текст")</button> }
-            <label class="console-follow"><input type="checkbox" @bind="_follow" @bind:after="FollowChanged" /><span class="follow-label">Следить за выводом</span><span class="follow-short">Авто</span></label>
+            @if (!_structured) { <button class="screen-button" aria-pressed="@(_readable ? "true" : "false")" title="Показывать Unicode-последовательности как буквы. Скачиваемый файл сохраняет исходный текст." @onclick="() => _readable = !_readable">@(_readable ? "Читаемый текст ✓" : "Исходный текст")</button> }
+            <label class="console-follow">
+                <input class="sr-only" type="checkbox" aria-label="Следить за выводом" @bind="_follow" @bind:after="FollowChanged" />
+                <span class="follow-toggle" aria-hidden="true"></span>
+                <span class="follow-label">Автопрокрутка</span><span class="follow-short">Авто</span>
+            </label>
             <a class="screen-button" href="@($"/logs/{Run.Id}")">Скачать журнал ↓</a>
         </div>
         @if (_structured)
@@ -63,7 +71,7 @@
         else
         {
         <div class="console-key"><span class="key-stage">Этап</span><span class="key-question">Вопрос</span><span class="key-answer">Ответ</span><span class="key-success">Проверка пройдена</span><span class="key-error">Ошибка</span><span>Цвет дополняет исходный текст</span></div>
-        <div class="console-viewport" @ref="_viewport" tabindex="0" aria-label="Полный журнал выполнения" aria-live="off">
+        <div class="console-viewport screen-reveal" @ref="_viewport" tabindex="0" aria-label="Полный журнал выполнения" aria-live="off">
             @if (_lines.Count == 0) { <div class="console-empty"><span>◌</span><h3>@(Active ? "Эксперимент готовится" : "Журнал пока пуст")</h3><p>Здесь появятся этапы, запросы, ответы и результаты проверок.</p></div> }
             else
             {
@@ -79,7 +87,7 @@
     }
     else
     {
-        <div class="screen-detail-viewport" tabindex="0">
+        <div class="screen-detail-viewport screen-reveal" @key="_tab" tabindex="0">
             @if (_tab == "memory") { @Memory }
             @if (_tab == "report") { @Report }
             @if (_tab == "lesson") { @Lesson }
@@ -108,6 +116,8 @@
     [Parameter] public RenderFragment? Settings { get; set; }
     [Parameter] public RenderFragment? Actions { get; set; }
     [Parameter] public RenderFragment? LaunchAction { get; set; }
+    [Parameter] public string? BenchmarkTitle { get; set; }
+
     private string SearchLabel => !_structured ? "Найти в журнале"
         : Run.BenchmarkId == "day18" ? "Поиск по событиям этапа" : "Поиск по диалогу этапа";
     private sealed record Line(int Number, string Text, string ReadableText, string Kind);

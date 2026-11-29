@@ -1,8 +1,10 @@
 # Бенчмарк дня 13 — Состояние задачи (Task State Machine)
 
-Обновлено: 22.11.2026. Реализация: VERIFIED_OFFLINE. Статус дня: DONE_VERIFIED. Scenario/scorer: 1/1.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; прочитан 22.11.2026; SHA256 раздела db2a2aaa28dab99827bd4f361829fe6d50c092d23e973df3bd4818116e9c2627.
-Карточка: [Day-13](D:/Codex/MyProjects/UniversalAI/Tasks/Day-13/TASK.MD).
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 1/1. Измерение — COMPLETED.
+
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — db2a2aaa28dab99827bd4f361829fe6d50c092d23e973df3bd4818116e9c2627. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-13](D:/Codex/MyProjects/UniversalAI/Tasks/Day-13/TASK.MD).
 
 ## Исходное задание (дословно)
 
@@ -65,6 +67,10 @@ COMPLETED v1/1: исторический DeepSeek, 29/29 шагов, 6/6 ест�
 Проверено 22.11.2026: dotnet build UniversalAI.sln --no-restore (0 ошибок/предупреждений); все UniversalAI.Checks (.local/course-checks-final.log); self-test Day9/Day10 (.local/course-day9-selftest.log, .local/course-day10-selftest.log). Verify-CourseWeb.ps1: числовая сортировка API/HTML, все 15 полных заданий без запуска, пять новых сценариев и настоящий перезапуск тестового серверного процесса с сохранением tool calls/results. Журнал .local/course-web.log; артефакты .local/checks/course-web-49642077833d4e698b3462b830b04a35/.
 
 В браузере проверены порядок day1–day15 и полный текст дня 2 в подготовке; снимок просмотрен. Мобильный viewport не проверялся. Использовались отдельные каталоги и процессы; основная БД/сервер пользователя не затрагивались. Сетевая/веб-проверка выполнена вне песочницы из-за сетевых ограничений и Windows DPAPI. Предыдущие неудачные проверки сохранены в журналах. Commit/push не выполнялись.
+
+## Запись рабочего Web
+
+22.11.2026, v1/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 10, ошибок — 0. Токены — 11824 входных и 9579 выходных. Проверки — 29 из 29. Все четыре состояния и переходы проверены, 29/29 шагов. [RunId 6fa259878b4b46aebc76560f1daccc68](http://localhost:5080/runs/6fa259878b4b46aebc76560f1daccc68) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/6fa259878b4b46aebc76560f1daccc68/artifacts/report.json)
 
 ## История и ограничения
 

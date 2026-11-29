@@ -6,27 +6,143 @@
 @inject AppPaths Paths
 
 <PageTitle>Лаборатория — UniversalAI</PageTitle>
-<div class="eyebrow">ЛАБОРАТОРИЯ МОДЕЛЕЙ</div>
-<div class="page-heading"><div><h1>От вопроса к эксперименту.</h1><p class="muted">Диалоги, память агентов и воспроизводимые сравнения моделей.</p></div><a class="button" href="/experiments">Новый эксперимент ↗</a></div>
-@if (_error != null) { <p class="alert" role="alert">@_error</p> }
-<div class="stats">
-    <div class="stat"><span>ДИАЛОГИ</span><strong>@_conversations</strong><small>С сохранением истории и памяти</small></div>
-    <div class="stat"><span>ЭКСПЕРИМЕНТЫ</span><strong>@Registry.List().Count</strong><small>Независимые модули заданий</small></div>
-    <div class="stat"><span>ПРОГОНЫ</span><strong>@_runs.Count</strong><small>@_runs.Count(r => r.Status == RunStatus.Completed) завершено</small></div>
-    <div class="stat"><span>В РАБОТЕ</span><strong>@_runs.Count(r => r.Status is RunStatus.Queued or RunStatus.Running)</strong><small>Выполнение на сервере</small></div>
-</div>
-<div class="two-columns">
-    <section class="panel"><div class="section-heading"><h2>Последние запуски</h2><a href="/experiments">Все прогоны →</a></div>
-        @if (_runs.Count == 0) { <div class="empty"><span>⌁</span><h3>Первый эксперимент впереди</h3><p>Выберите сценарий и модель. Здесь появятся результаты и журнал выполнения.</p><a href="/experiments">Выбрать эксперимент →</a></div> }
-        @foreach (var run in _runs.Take(5)) { <a class="run-row" href="@($"/runs/{run.Id}")"><div><strong>@run.BenchmarkId.ToUpperInvariant()</strong><small>@run.Model</small></div><span class="badge @run.Status.ToString().ToLowerInvariant()">@RunLabels.Status(run.Status)</span></a> }
+
+<div class="lab-hero-shell @(_scenePaused ? "is-paused" : "")">
+    <section class="lab-hero" aria-labelledby="lab-heading">
+        <div class="lab-hero-scene" aria-hidden="true">
+            <img src="images/lab-core.webp" alt="" fetchpriority="high" width="1440" height="810" />
+            <LabOrbitScene Paused="_scenePaused" />
+            <i class="lab-orbit"></i>
+            <i class="lab-orbit lab-orbit-cross"></i>
+        </div>
+        <div class="lab-hero-copy">
+            <span class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Лаборатория моделей</span>
+            <h1 id="lab-heading">От вопроса<br />к <em>эксперименту.</em></h1>
+            <p>Диалоги, память агентов и воспроизводимые сравнения моделей.</p>
+            <div class="actions">
+                <a class="button" href="/experiments"><span aria-hidden="true">＋</span> Новый эксперимент</a>
+                <a class="button secondary" href="/chat">Открыть диалоги <span aria-hidden="true">→</span></a>
+            </div>
+        </div>
+        <button class="lab-motion secondary" type="button" @onclick="() => _scenePaused = !_scenePaused">
+            @(_scenePaused ? "Возобновить анимацию" : "Приостановить анимацию")
+        </button>
     </section>
-    <section class="panel accent-panel"><span class="eyebrow">ОДИН ДВИЖОК, НЕСКОЛЬКО КЛИЕНТОВ</span><h2>Продолжайте с любого места.</h2><p>Веб-интерфейс и удалённая консоль работают с одной историей, настройками и результатами.</p><code>dotnet run -- --server http://localhost:5080</code><a href="/chat">Открыть диалоги →</a></section>
 </div>
-<section class="panel storage-note"><div><strong>Данные отдельно от кода</strong><p class="muted">@Paths.Root</p></div><span class="pill">SQLite + файлы прогонов</span></section>
+
+@if (_error != null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+<section class="stats lab-stats" aria-label="Состояние лаборатории">
+    <a class="stat" href="/chat">
+        <span>Диалоги</span><strong>@(_conversations?.ToString() ?? "—")</strong>
+        <small>История и память</small>
+    </a>
+    <a class="stat" href="/experiments">
+        <span>Эксперименты</span><strong>@Registry.List().Count</strong>
+        <small>Доступные сценарии</small>
+    </a>
+    <a class="stat" href="/experiments">
+        <span>Прогоны</span><strong>@(_runs?.Count.ToString() ?? "—")</strong>
+        <small>@(_runs is null ? "Статистика недоступна" : $"Завершено: {_runs.Count(r => r.Status == RunStatus.Completed)}")</small>
+    </a>
+    <a class="stat" href="/experiments">
+        <span>В работе</span><strong>@(_runs?.Count(r => r.Status is RunStatus.Queued or RunStatus.Running).ToString() ?? "—")</strong>
+        <small>В очереди и выполняются</small>
+    </a>
+</section>
+
+@if (_runs is not null)
+{
+    <RunActivity Runs="_runs" />
+}
+
+<div class="two-columns lab-panels">
+    <section class="panel" aria-labelledby="recent-runs-heading">
+        <div class="section-heading">
+            <h2 id="recent-runs-heading">Последние запуски</h2>
+            <a href="/experiments">Все прогоны →</a>
+        </div>
+        @if (_runs is null)
+        {
+            <p class="muted">История запусков недоступна.</p>
+        }
+        else if (_runs.Count == 0)
+        {
+            <div class="empty">
+                <span aria-hidden="true">⌁</span>
+                <h3>Первый эксперимент впереди</h3>
+                <p>После запуска здесь появится ссылка на журнал и результаты.</p>
+                <a href="/experiments">Выбрать эксперимент →</a>
+            </div>
+        }
+        else
+        {
+            @foreach (var run in _runs.Take(5))
+            {
+                <a class="run-row" href="@($"/runs/{run.Id}")">
+                    <div class="run-main">
+                        <strong>@run.BenchmarkId.ToUpperInvariant()</strong>
+                        <small>@run.Model</small>
+                    </div>
+                    <span class="badge @run.Status.ToString().ToLowerInvariant()">@RunLabels.Status(run.Status)</span>
+                </a>
+            }
+        }
+    </section>
+    <section class="panel lab-notes" aria-labelledby="lab-notes-heading">
+        <div class="section-heading">
+            <h2 id="lab-notes-heading">Справочник лаборатории</h2>
+        </div>
+        <details>
+            <summary>Контекст и токены</summary>
+            <p>Контекст включает сообщения и другие данные, переданные модели. Локальная оценка размера контекста приблизительна. Фактический расход смотрите в usage провайдера.</p>
+        </details>
+        <details>
+            <summary>Инструменты и MCP</summary>
+            <p>Модель может предложить вызов инструмента. Приложение выполняет вызов и возвращает модели результат. В диалоге раскройте «Вызовы инструментов», чтобы увидеть аргументы и ответ.</p>
+            <a href="/chat">Перейти к диалогам →</a>
+        </details>
+        <details>
+            <summary>Прогоны и оценка</summary>
+            <p>Статус прогона показывает, как завершилось выполнение сценария. Результаты отдельных проверок и ответы модели находятся в журнале и итоговом отчёте.</p>
+            <a href="/experiments">Открыть эксперименты →</a>
+        </details>
+    </section>
+</div>
+
+<details class="panel lab-workspace">
+    <summary>Хранилище и подключение CLI</summary>
+    <p>Данные рабочей области: <code>@Paths.Root</code></p>
+    <p>Подключение удалённой консоли: <code>dotnet run -- --server http://localhost:5080</code></p>
+</details>
 
 @code {
-    private int _conversations;
-    private IReadOnlyList<BenchmarkRun> _runs = [];
+    private int? _conversations;
+    private IReadOnlyList<BenchmarkRun>? _runs;
     private string? _error;
-    protected override async Task OnInitializedAsync() { try { _conversations = (await Workspace.ListAsync()).Count; _runs = await Store.ListAsync(); } catch (Exception e) { _error = e.Message; } }
+    private bool _scenePaused;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _conversations = (await Workspace.ListAsync()).Count;
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+
+        try
+        {
+            _runs = await Store.ListAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = _error is null ? exception.Message : $"{_error} · {exception.Message}";
+        }
+    }
 }

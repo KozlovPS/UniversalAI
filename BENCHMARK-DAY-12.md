@@ -1,8 +1,10 @@
 # Бенчмарк дня 12 — Персонализация ассистента
 
-Обновлено: 22.11.2026. Реализация: VERIFIED_OFFLINE. Статус дня: DONE_VERIFIED. Scenario/scorer: 7/1.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; прочитан 22.11.2026; SHA256 раздела b8d692180b1370626977420560a039149a0ca699b782b0630177885eb8fa1923.
-Карточка: [Day-12](D:/Codex/MyProjects/UniversalAI/Tasks/Day-12/TASK.MD).
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 7/1. Измерение — COMPLETED.
+
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — b8d692180b1370626977420560a039149a0ca699b782b0630177885eb8fa1923. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-12](D:/Codex/MyProjects/UniversalAI/Tasks/Day-12/TASK.MD).
 
 ## Исходное задание (дословно)
 
@@ -51,6 +53,10 @@ COMPLETED v7/1: RunId 1007bf962cd143fb897bed050d1e138b, .local/day12-measurement
 Проверено 22.11.2026: dotnet build UniversalAI.sln --no-restore (0 ошибок/предупреждений); все UniversalAI.Checks (.local/course-checks-final.log); self-test Day9/Day10 (.local/course-day9-selftest.log, .local/course-day10-selftest.log). Verify-CourseWeb.ps1: числовая сортировка API/HTML, все 15 полных заданий без запуска, пять новых сценариев и настоящий перезапуск тестового серверного процесса с сохранением tool calls/results. Журнал .local/course-web.log; артефакты .local/checks/course-web-49642077833d4e698b3462b830b04a35/.
 
 В браузере проверены порядок day1–day15 и полный текст дня 2 в подготовке; снимок просмотрен. Мобильный viewport не проверялся. Использовались отдельные каталоги и процессы; основная БД/сервер пользователя не затрагивались. Сетевая/веб-проверка выполнена вне песочницы из-за сетевых ограничений и Windows DPAPI. Предыдущие неудачные проверки сохранены в журналах. Commit/push не выполнялись.
+
+## Запись рабочего Web
+
+22.11.2026, v7/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 25, ошибок — 0. Токены — 9707 входных и 4861 выходных. Проверки — 2 из 13. Все предпочтения одновременно — 2/13. Объём и код — по 13/13, тон — 2/13. В другом сохранённом прогоне v7/1 результат по тону — 3/13. [RunId afe699424d2f45648badada6b8670e7a](http://localhost:5080/runs/afe699424d2f45648badada6b8670e7a) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/afe699424d2f45648badada6b8670e7a/artifacts/report.json)
 
 ## История и ограничения
 

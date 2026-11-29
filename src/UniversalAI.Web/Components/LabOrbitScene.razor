@@ -1,0 +1,38 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<canvas class="lab-orbit-canvas" @ref="_canvas"></canvas>
+
+@code {
+    [Parameter] public bool Paused { get; set; }
+    [Parameter] public string? Variant { get; set; }
+
+    private ElementReference _canvas;
+    private IJSObjectReference? _module;
+    private bool? _appliedPause;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Paused == _appliedPause) return;
+        try
+        {
+            var paused = Paused;
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./lab-scene.js");
+            await _module.InvokeVoidAsync("setScene", _canvas, paused, Variant);
+            _appliedPause = paused;
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module == null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("disposeScene", _canvas);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

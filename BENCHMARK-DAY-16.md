@@ -1,9 +1,9 @@
 # Бенчмарк дня 16 — Подключение MCP
 
-Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Сценарий и оценивание — 2/1. Измерение — COMPLETED.
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 2/1. Измерение — COMPLETED.
 
-Источник — D:/Codex/MyProjects/UniversalAI/DAYS.md, прочитан 29.11.2026.
-SHA256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA256 раздела — e17df4c9e89fbf16047a1c0f687d7adabd3bd23f99723963699f4d11b10fc055.
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — e17df4c9e89fbf16047a1c0f687d7adabd3bd23f99723963699f4d11b10fc055. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
 Карточка — [Day-16](D:/Codex/MyProjects/UniversalAI/Tasks/Day-16/TASK.MD).
 
 ## Исходное задание (дословно)
@@ -76,6 +76,10 @@ dotnet run --project UniversalAI.csproj -- --benchmark day16 --provider proxyapi
 29.11.2026 с `openai/gpt-4o-mini` через ProxyAPI и filesystem 2.4.1. RunId `88897eb2894c4510960a855b5605569c`. Чтение — 4/4, смешанный этап — 6/6, итог — 25 %. Пять модельных запросов, usage — 2705 входных и 84 выходных токена. [Отчёт прогона](.local/day16-measurements/runs/88897eb2894c4510960a855b5605569c/artifacts/report.md)
 
 Сборка, UniversalAI.Checks, CLI-справка, Verify-CourseWeb и браузерные проверки прошли. Проверена работа чата с настоящим filesystem и контрольной моделью, переключение диалогов, сохранение вызовов после перезапуска Web, работа калькулятора при недоступном MCP. В Chrome проверены оба этапа реального прогона, схемы, раскрытие точного HTTP-тела и итог. [Offline-журнал](.local/day16-checks-official-final.log) · [Проверка чата](.local/checks/day16-chat-be2fb5a8bcc94af9bf3242f8d466c88f/) · [Проверка курса](.local/checks/course-web-e94c711f318249e7a14732ad9f77c9d3/)
+
+## Запись рабочего Web
+
+29.11.2026, v2/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 5, ошибок — 0. Токены — 4477 входных и 246 выходных. Проверки — 10 из 10. Чтение — 4/4, смешанный этап — 6/6, доля ошибок в контрольном файле — 25 %. [RunId d0fe04b5c1eb42848ca22a6bfc49190b](http://localhost:5080/runs/d0fe04b5c1eb42848ca22a6bfc49190b) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/d0fe04b5c1eb42848ca22a6bfc49190b/artifacts/report.json)
 
 ## История
 

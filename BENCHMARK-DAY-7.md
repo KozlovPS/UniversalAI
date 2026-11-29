@@ -1,8 +1,10 @@
 # Бенчмарк дня 7 — Сохранение контекста
 
-Обновлено: 22.11.2026. Реализация: VERIFIED_OFFLINE. Статус дня: DONE_VERIFIED. Scenario/scorer: 1/1.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; прочитан 22.11.2026; SHA256 раздела 31b06b6f6a522258543ec6ad7c8ba97a16718deb91370f7d1e381a34fe05bc91.
-Карточка: [Day-07](D:/Codex/MyProjects/UniversalAI/Tasks/Day-07/TASK.MD).
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 1/1. Измерение — COMPLETED.
+
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — 31b06b6f6a522258543ec6ad7c8ba97a16718deb91370f7d1e381a34fe05bc91. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-07](D:/Codex/MyProjects/UniversalAI/Tasks/Day-07/TASK.MD).
 
 ## Исходное задание (дословно)
 

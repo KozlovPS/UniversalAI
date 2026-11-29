@@ -2,18 +2,30 @@
 @inject UniversalAI.Web.WorkspaceAccess Access
 
 <div class="shell">
+    <a class="skip-link" href="#main-content">Перейти к содержимому</a>
     <aside class="sidebar">
-        <a class="brand" href="/"><span class="brand-icon">U</span><span>UniversalAI<small>Рабочее пространство</small></span></a>
-        <div class="nav-caption">ЛАБОРАТОРИЯ</div>
+        <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">U</span>UniversalAI</a>
         <nav aria-label="Основная навигация">
-            <NavLink href="/" Match="NavLinkMatch.All"><span>◫</span> Обзор</NavLink>
-            <NavLink href="/chat"><span>◌</span> Диалоги</NavLink>
-            <NavLink href="/experiments"><span>⌁</span> Эксперименты</NavLink>
-            <NavLink href="/providers"><span>⊞</span> Подключения</NavLink>
+            <NavLink href="/" Match="NavLinkMatch.All">
+                <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3Zm6 10v-6h6v6"/></svg></span>Обзор
+            </NavLink>
+            <NavLink href="/chat">
+                <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-9 8.5 10 10 0 0 1-3-.5L3 21l1.5-5A8 8 0 0 1 3 11.5 9 9 0 0 1 12 3a9 9 0 0 1 9 8.5Z"/></svg></span>Диалоги
+            </NavLink>
+            <NavLink href="/experiments">
+                <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v6l-6 9a2 2 0 0 0 1.7 3h12.6a2 2 0 0 0 1.7-3l-6-9V3M7 14h10"/></svg></span>Эксперименты
+            </NavLink>
+            <NavLink href="/providers">
+                <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0Zm7 10v3"/></svg></span>Подключения
+            </NavLink>
         </nav>
-        <div class="sidebar-footer"><span class="status-dot"></span> Общее ядро · .NET 10<br /><small>CLI и веб · одно рабочее пространство</small>
-        @if (!string.IsNullOrWhiteSpace(Access.Token)) { <form action="/auth/logout" method="post"><AntiforgeryToken /><button class="text-button" type="submit">Выйти</button></form> }
+        <div class="sidebar-footer">
+            <span class="sidebar-runtime"><span class="status-dot" aria-hidden="true"></span>.NET 10</span>
+            @if (!string.IsNullOrWhiteSpace(Access.Token))
+            {
+                <form action="/auth/logout" method="post"><AntiforgeryToken /><button class="text-button" type="submit">Выйти</button></form>
+            }
         </div>
     </aside>
-    <main><div class="topbar"><span>UNIVERSALAI / LAB</span><span class="pill">Учебный проект</span></div><div class="page">@Body</div></main>
+    <main id="main-content" tabindex="-1"><div class="page">@Body</div></main>
 </div>

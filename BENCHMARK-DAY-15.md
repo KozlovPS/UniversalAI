@@ -1,8 +1,10 @@
 # Бенчмарк дня 15 — Устаревание и конфликты памяти
 
-Обновлено: 22.11.2026. Реализация: VERIFIED_OFFLINE. Статус дня: DONE_VERIFIED. Scenario/scorer: 2/1.
-Источник: D:/Codex/MyProjects/UniversalAI/DAYS.md; прочитан 22.11.2026; SHA256 раздела 937e96b9d6c41fc7bc01b1d807b224ab224db6d850477b9b6dbebc294715934f.
-Карточка: [Day-15](D:/Codex/MyProjects/UniversalAI/Tasks/Day-15/TASK.MD).
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 2/1. Измерение — COMPLETED.
+
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — 937e96b9d6c41fc7bc01b1d807b224ab224db6d850477b9b6dbebc294715934f. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
+Карточка — [Day-15](D:/Codex/MyProjects/UniversalAI/Tasks/Day-15/TASK.MD).
 
 ## Исходное задание (дословно)
 
@@ -59,6 +61,10 @@ COMPLETED v2/1: RunId 1cb30d4004f740ffb425a14fabb0b417, .local/day15-measurement
 Проверено 22.11.2026: dotnet build UniversalAI.sln --no-restore (0 ошибок/предупреждений); все UniversalAI.Checks (.local/course-checks-final.log); self-test Day9/Day10 (.local/course-day9-selftest.log, .local/course-day10-selftest.log). Verify-CourseWeb.ps1: числовая сортировка API/HTML, все 15 полных заданий без запуска, пять новых сценариев и настоящий перезапуск тестового серверного процесса с сохранением tool calls/results. Журнал .local/course-web.log; артефакты .local/checks/course-web-49642077833d4e698b3462b830b04a35/.
 
 В браузере проверены порядок day1–day15 и полный текст дня 2 в подготовке; снимок просмотрен. Мобильный viewport не проверялся. Использовались отдельные каталоги и процессы; основная БД/сервер пользователя не затрагивались. Сетевая/веб-проверка выполнена вне песочницы из-за сетевых ограничений и Windows DPAPI. Предыдущие неудачные проверки сохранены в журналах. Commit/push не выполнялись.
+
+## Запись рабочего Web
+
+22.11.2026, v2/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 13, ошибок — 0. Токены — 2286 входных и 223 выходных. Проверки — 26 из 26. Устаревших ответов и утечек — 0. Очистка памяти прошла. [RunId b0adfd2eb9e94217963a25a3906a00d5](http://localhost:5080/runs/b0adfd2eb9e94217963a25a3906a00d5) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/b0adfd2eb9e94217963a25a3906a00d5/artifacts/report.json)
 
 ## История и ограничения
 

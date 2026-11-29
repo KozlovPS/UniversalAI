@@ -1,0 +1,147 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="panel lab-activity" aria-labelledby="activity-heading">
+    <div class="section-heading">
+        <div>
+            <h2 id="activity-heading">Активность лаборатории</h2>
+            <p class="muted">Запуски по дате создания</p>
+        </div>
+        <div class="activity-period" role="group" aria-label="Период графика">
+            <button class="secondary" type="button" aria-pressed="@(_period == 7 ? "true" : "false")" @onclick="() => SelectPeriod(7)">7 дней</button>
+            <button class="secondary" type="button" aria-pressed="@(_period == 14 ? "true" : "false")" @onclick="() => SelectPeriod(14)">14 дней</button>
+        </div>
+    </div>
+    <div class="activity-readout" style="@($"--series-color: {CurrentSeries.Color}")">
+        <p class="activity-total" aria-live="polite"><strong>@SeriesTotal(CurrentSeries.Kind)</strong> за @(_period) дней</p>
+        <div class="activity-series" role="group" aria-label="Показатель графика">
+            @foreach (var series in Series)
+            {
+                <button class="secondary" type="button" style="@($"--series-color: {series.Color}")"
+                        aria-pressed="@(series.Kind == _series ? "true" : "false")"
+                        title="@series.Description" @onclick="() => SelectSeries(series.Kind)">
+                    <i aria-hidden="true"></i>@series.Title <strong>@SeriesTotal(series.Kind)</strong>
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (_total > 0)
+    {
+        <div class="activity-scroll" tabindex="0" role="region" aria-label="График прогонов">
+            <div class="activity-chart" style="@($"--day-count: {_period}")">
+                <canvas class="activity-canvas" @ref="_canvas" aria-hidden="true"></canvas>
+                <ul class="activity-dates">
+                    @foreach (var day in _days)
+                    {
+                        <li title="@($"{day.Date:dd.MM} · {day.GetCount(_series)}")">
+                            <span class="sr-only">@day.Date.ToString("dd.MM"): @day.GetCount(_series).</span>
+                            <time datetime="@day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" aria-hidden="true">@day.Date.ToString("dd.MM")</time>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="activity-empty">
+            <p>За выбранный период запусков не было.</p>
+            <a href="/experiments">Открыть историю прогонов →</a>
+        </div>
+    }
+</section>
+
+@code {
+    private enum SeriesKind { Total, Completed, Active, Other }
+    private sealed record PlotSeries(SeriesKind Kind, string Title, string Color, string Description);
+    private static readonly PlotSeries[] Series =
+    [
+        new(SeriesKind.Total, "Всего", "#c091ff", "Все сохранённые прогоны"),
+        new(SeriesKind.Completed, "Завершены", "#7ef5ff", "Протокол выполнения завершён"),
+        new(SeriesKind.Active, "В работе", "#90adff", "В очереди или выполняются"),
+        new(SeriesKind.Other, "Остальные", "#ffa875", "Ошибки, отмены и прерывания")
+    ];
+
+    [Parameter, EditorRequired] public IReadOnlyList<BenchmarkRun> Runs { get; set; } = [];
+
+    private int _period = 7;
+    private SeriesKind _series;
+    private DayActivity[] _days = [];
+    private int _total;
+    private bool _drawPending;
+    private ElementReference _canvas;
+    private IJSObjectReference? _module;
+    private PlotSeries CurrentSeries => Series[(int)_series];
+
+    protected override void OnParametersSet() => CalculateDays();
+
+    private void SelectPeriod(int period)
+    {
+        if (_period == period) return;
+        _period = period;
+        CalculateDays();
+    }
+
+    private void SelectSeries(SeriesKind series)
+    {
+        if (_series == series) return;
+        _series = series;
+        _drawPending = true;
+    }
+
+    private int SeriesTotal(SeriesKind series) => _days.Sum(day => day.GetCount(series));
+
+    private void CalculateDays()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var first = today.AddDays(1 - _period);
+        var runsByDay = Runs.ToLookup(run => DateOnly.FromDateTime(run.CreatedAt.LocalDateTime));
+        _days = Enumerable.Range(0, _period).Select(offset =>
+        {
+            var date = first.AddDays(offset);
+            var runs = runsByDay[date];
+            int completed = runs.Count(run => run.Status == RunStatus.Completed);
+            int active = runs.Count(run => run.Status is RunStatus.Running or RunStatus.Queued);
+            return new DayActivity(date, completed, active, runs.Count() - completed - active);
+        }).ToArray();
+        _total = SeriesTotal(SeriesKind.Total);
+        _drawPending = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_drawPending || _total == 0) return;
+        _drawPending = false;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./lab-activity.js");
+            await _module.InvokeVoidAsync("drawActivity", _canvas, _days.Select(day => day.GetCount(_series)).ToArray(),
+                _days.Max(day => day.GetCount(SeriesKind.Total)), CurrentSeries.Color);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module == null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("disposeActivity", _canvas);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private sealed record DayActivity(DateOnly Date, int Completed, int Active, int Other)
+    {
+        public int GetCount(SeriesKind series) => series switch
+        {
+            SeriesKind.Completed => Completed,
+            SeriesKind.Active => Active,
+            SeriesKind.Other => Other,
+            _ => Completed + Active + Other
+        };
+    }
+}

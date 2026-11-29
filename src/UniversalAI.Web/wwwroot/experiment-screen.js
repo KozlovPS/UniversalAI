@@ -1,7 +1,7 @@
-export function followOutput(element, smooth = false) {
+export function followOutput(element, smooth = false, start = false) {
     if (!element) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    element.scrollTo({ top: element.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'instant' });
+    element.scrollTo({ top: start ? 0 : element.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'instant' });
 }
 
 const recordingHandlers = new WeakMap();

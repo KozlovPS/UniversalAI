@@ -1,9 +1,9 @@
 # Бенчмарк дня 19 — Композиция MCP-инструментов
 
-Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE 1/1. Измерение — COMPLETED.
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 1/1. Измерение — COMPLETED.
 
-Источник — D:/Codex/MyProjects/UniversalAI/DAYS.md, прочитан 29.11.2026.
-SHA256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA256 раздела — f2d5609a8ab61d139bb2ab7b837fe446c4e86fc4ecdda0400dd349d4daf6c147.
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — f2d5609a8ab61d139bb2ab7b837fe446c4e86fc4ecdda0400dd349d4daf6c147. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
 Карточка — [Day-19](D:/Codex/MyProjects/UniversalAI/Tasks/Day-19/TASK.MD).
 
 ## Исходное задание (дословно)
@@ -82,3 +82,7 @@ dotnet run --project UniversalAI.csproj -- --benchmark day19 --auto --provider p
 Локальная веб-проверка с тестовым HTTP-провайдером прошла 47 из 47 проверок. На пяти этапах реально исполнено 3, 1, 1, 2 и 3 MCP-вызова. Отдельные проверки приложения подтвердили уточнение после повторного открытия, точные границы периода, создание независимых версий и просмотр последней из них. [Локальный отчёт](.local/checks/course-web-2415a29d799d4c91bfac9cf6cc967aa2/runs/4763ceb885f845aeb34f56d3f414d98d/artifacts/report.md)
 
 Во время браузерной проверки не был переключён провайдер по умолчанию. Изолированный Web отправил через ProxyAPI 10 запросов к `deepseek/deepseek-v4.1-flash` с синтетическими данными бенчмарка. Прошли все пять сценариев и 47 из 47 проверок. Ответы API содержат 8 313 входных и 1 076 выходных токенов. По снимку тарифов оценка составляет 0,3246 ₽. Фактическое списание не проверялось. [Отчёт измерения](.local/day19-browser/web-VT81uu/runs/d30017c7061a48b6b816c7157e1ee12c/artifacts/report.md)
+
+## Запись рабочего Web
+
+29.11.2026, v1/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 10, ошибок — 0. Токены — 8299 входных и 1139 выходных. Проверки — 47 из 47. Пять сценариев проверены. Оценки по этапам — 11/11, 8/8, 7/7, 9/9 и 12/12. [RunId d992fc09df18481f8853632fe68ed8f6](http://localhost:5080/runs/d992fc09df18481f8853632fe68ed8f6) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/d992fc09df18481f8853632fe68ed8f6/artifacts/report.json)

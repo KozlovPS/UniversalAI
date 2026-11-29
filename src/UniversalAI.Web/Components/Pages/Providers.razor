@@ -1,22 +1,114 @@
 @page "/providers"
+@using UniversalAI.Services.Mcp
+@using UniversalAI.Services.Orchestration
+@using UniversalAI.Services.Reports
 @rendermode InteractiveServer
 @inject IWorkspaceClient Workspace
 
 <PageTitle>Подключения — UniversalAI</PageTitle>
-<div class="eyebrow">ОБЛАЧНЫЕ И ЛОКАЛЬНЫЕ LLM</div><h1>Подключения</h1>
-<p class="muted">Профили серверов и доступность ключей. Новые OpenAI-compatible подключения добавляются в конфигурации.</p>
-@if (_error != null) { <p class="alert" role="alert">@_error</p> }
-<div class="provider-grid">
-@foreach (var profile in _profiles)
-{
-    <section class="panel"><div class="section-heading"><span class="provider-icon">@profile.Name[..1]</span><span class="badge @(profile.KeyConfigured ? "completed" : "queued")">@(profile.KeyConfigured ? "Настроен" : "Нужен ключ")</span></div>
-    <h2>@profile.Name</h2><p class="muted">@profile.Type</p><dl><dt>Сервер</dt><dd>@profile.BaseUrl</dd><dt>Модель по умолчанию</dt><dd>@profile.DefaultModel</dd><dt>Инструменты</dt><dd>@(profile.SupportsTools ? "Включены профилем" : "Отключены профилем")</dd></dl>
-    <a href="/chat">Начать диалог →</a></section>
-}
-</div>
-<p class="muted">Статус «Настроен» означает, что ключ задан или не требуется. Доступность самого сервера проверяется при запросе.</p>
+
+<header class="panel page-heading connections-hero">
+    <div class="connections-copy">
+        <h1>Подключения</h1>
+        <p>Облачные и локальные модели, серверы и режимы MCP.</p>
+        <div class="actions">
+            <a class="button secondary" href="#model-profiles">Профили моделей</a>
+            <a class="button secondary" href="#mcp-catalog">Каталог MCP</a>
+        </div>
+    </div>
+    <div class="screen-aurora" aria-hidden="true"><LabOrbitScene Variant="ribbon" /></div>
+</header>
+
+<section id="model-profiles" class="connections-section" aria-labelledby="model-profiles-title">
+    <div class="section-heading">
+        <div>
+            <h2 id="model-profiles-title">Профили моделей</h2>
+            <p class="muted">«Настроен» означает, что ключ задан или не требуется. Доступность сервера проверяется при запросе.</p>
+        </div>
+    </div>
+    @if (_providerError != null)
+    {
+        <p class="alert" role="alert">@_providerError</p>
+    }
+    else if (_profiles.Count == 0)
+    {
+        <p class="panel muted">Профили моделей появятся после настройки приложения.</p>
+    }
+    else
+    {
+        <div class="provider-grid">
+            @foreach (var profile in _profiles)
+            {
+                <article class="panel connection-card" @key="profile.Id">
+                    <div class="section-heading">
+                        <span class="provider-icon" aria-hidden="true">@profile.Name.FirstOrDefault()</span>
+                        <span class="badge @(profile.KeyConfigured ? "completed" : "queued")">@(profile.KeyConfigured ? "Настроен" : "Нужен ключ")</span>
+                    </div>
+                    <h3>@profile.Name</h3>
+                    <p class="muted">@(profile.Type == "OpenAICompatible" ? "OpenAI-compatible" : profile.Type)</p>
+                    <dl>
+                        <dt>Сервер</dt><dd><code>@profile.BaseUrl</code></dd>
+                        <dt>Модель по умолчанию</dt><dd>@profile.DefaultModel</dd>
+                        <dt>Инструменты</dt><dd>@(profile.SupportsTools ? "Включены профилем" : "Отключены профилем")</dd>
+                    </dl>
+                    <a class="button secondary" href="/chat">К диалогам <span aria-hidden="true">→</span></a>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+<section id="mcp-catalog" class="connections-section" aria-labelledby="mcp-catalog-title">
+    <div class="section-heading">
+        <div>
+            <h2 id="mcp-catalog-title">Серверы и режимы MCP</h2>
+            <p class="muted">Выберите нужный сервер или режим в настройках диалога. Там же отображается результат проверки соединения.</p>
+        </div>
+        <a class="button secondary" href="/chat">Открыть диалоги <span aria-hidden="true">→</span></a>
+    </div>
+    @if (_mcpError != null)
+    {
+        <p class="alert" role="alert">@_mcpError</p>
+    }
+    else if (_mcpServers.Count == 0)
+    {
+        <p class="panel muted">В каталоге нет серверов MCP.</p>
+    }
+    else
+    {
+        <div class="provider-grid mcp-grid">
+            @foreach (var server in _mcpServers)
+            {
+                <article class="panel connection-card" @key="server.Id">
+                    <span class="provider-icon" aria-hidden="true">⌘</span>
+                    <h3>@server.Name</h3>
+                    <p class="muted">@McpDescription(server.Id)</p>
+                </article>
+            }
+        </div>
+    }
+</section>
+
 @code {
     private IReadOnlyList<ProviderInfo> _profiles = [];
-    private string? _error;
-    protected override async Task OnInitializedAsync() { try { _profiles = await Workspace.ProvidersAsync(); } catch (Exception e) { _error = e.Message; } }
+    private IReadOnlyList<McpServerInfo> _mcpServers = [];
+    private string? _providerError, _mcpError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _profiles = await Workspace.ProvidersAsync(); }
+        catch (Exception error) { _providerError = error.Message; }
+
+        try { _mcpServers = await Workspace.McpServersAsync(); }
+        catch (Exception error) { _mcpError = error.Message; }
+    }
+
+    private static string McpDescription(string id) => id switch
+    {
+        FileSystemMcpServer.Id => "Чтение файлов из настроенного каталога.",
+        WeatherMcpServer.Id => "Историческая погода и уточнение населённого пункта.",
+        ManualReportsMcpServer.Id => "Подготовка и сохранение сводок по прогонам.",
+        McpOrchestrationChatEvidence.ServerGroupId => "История прогонов, отчёты и экспорт файлов в одном сценарии.",
+        _ => "Инструменты сервера доступны в настройках диалога."
+    };
 }

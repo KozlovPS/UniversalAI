@@ -15,14 +15,21 @@
     <a class="button secondary" href="/experiments/reports">Отчёты</a>
 </div>
 @if (_error != null) { <p class="alert" role="alert">@_error</p> }
-<div class="experiment-layout">
-<section class="panel stack">
-    <h2>Выберите эксперимент</h2>
-    <label>Эксперимент<select @bind="_benchmark">@foreach (var definition in Registry.List()) { <option value="@definition.Id">@definition.Id.ToUpperInvariant() · @definition.Name</option> }</select></label>
-    <p class="muted">@Selected.Description</p>
-    <p class="callout">На следующем экране можно прочитать материалы и настроить модель. Просмотр не запускает запросы.</p>
-    <button @onclick="OpenPreview">Открыть эксперимент →</button>
-</section>
+<div class="experiment-layout experiment-catalog">
+<LabRibbonSidebar>
+    <ChildContent>
+        <section class="experiment-picker stack">
+            <h2>Выберите эксперимент</h2>
+            <label>Эксперимент<select @bind="_benchmark">@foreach (var definition in Registry.List()) { <option value="@definition.Id">@definition.Id.ToUpperInvariant() · @definition.Name</option> }</select></label>
+            <p class="muted">@Selected.Description</p>
+            <p class="callout">На следующем экране можно прочитать материалы и настроить модель. Просмотр не запускает запросы.</p>
+            <button @onclick="OpenPreview">Открыть эксперимент →</button>
+        </section>
+    </ChildContent>
+    <FooterContent>
+        <span>Прогоны сценария <strong>@_runs.Count(run => run.BenchmarkId == _benchmark)</strong></span>
+    </FooterContent>
+</LabRibbonSidebar>
 <section class="panel"><div class="section-heading"><div><h2>История прогонов</h2><p class="muted">@_runs.Count запусков</p></div><button class="secondary" @onclick="Refresh">Обновить</button></div>
     @if (_runs.Count == 0) { <div class="empty"><span>⌁</span><h3>Здесь появятся результаты</h3><p>Каждый запуск сохраняется отдельно, включая ошибки и частичные ответы.</p></div> }
     @if (_runs.Count > 1) { <div class="compare-bar"><span class="muted">Отметьте два прогона для сравнения</span><button class="secondary" disabled="@(_compare.Count != 2)" @onclick="Compare">Сравнить (@_compare.Count/2)</button></div> }

@@ -1,9 +1,9 @@
 # Бенчмарк дня 17 — Первый инструмент MCP
 
-Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Сценарий и оценивание — 2/1. Измерение — COMPLETED.
+Обновлено 29.11.2026. Статус дня — DONE_VERIFIED. Бенчмарк — VERIFIED_OFFLINE. Версии сценария и оценки — 2/1. Измерение — COMPLETED.
 
-Источник — D:/Codex/MyProjects/UniversalAI/DAYS.md, прочитан 29.11.2026.
-SHA256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA256 раздела — e18fd0fcb7cd143d38d4ae733d1bb812cc0ab97f61c390ac7c6fabbed03edf92.
+Источник сверён 29.11.2026. SHA-256 файла — 4f2298d0fe928da2a2795dc96bce663fcaf51738724461914888cf2078d5facf. SHA-256 раздела — e18fd0fcb7cd143d38d4ae733d1bb812cc0ab97f61c390ac7c6fabbed03edf92. [DAYS.md](D:/Codex/MyProjects/UniversalAI/DAYS.md)
+
 Карточка — [Day-17](D:/Codex/MyProjects/UniversalAI/Tasks/Day-17/TASK.MD).
 
 ## Исходное задание (дословно)
@@ -55,6 +55,10 @@ dotnet run --project UniversalAI.csproj -- --benchmark day17 --provider proxyapi
 В записи доступны `open-meteo-mcp.jsonl` с фактическими ответами API и `open-meteo-reference.json` с независимыми эталонами. Точные запросы модели сохраняются в `http-requests.jsonl`. Веб-журнал показывает схемы сразу и раскрывает исходные тела по нажатию.
 
 Сборка и UniversalAI.Checks прошли. В Chrome проверены один запуск обоих этапов, раскрытие HTTP-тела и отчёт, а в чате — запрос даты, уточнение города, использование прежней даты и ссылка на источник в сохранённом ответе. [Offline-журнал](.local/day17-checks-final.log) · [Проверка журнала](.local/day17-measurements/day17-journal.png) · [Проверка чата](.local/day17-measurements/day17-chat-answer.png)
+
+## Запись рабочего Web
+
+29.11.2026, v2/1. deepseek/deepseek-v4.1-flash через ProxyAPI. Вызовов API — 6, ошибок — 0. Токены — 29054 входных и 1032 выходных. Проверки — 16 из 16. Москва — 6/6, уточнение Спрингфилда — 10/10. [RunId e907e36fc3ea401e91fd620128b1c8ee](http://localhost:5080/runs/e907e36fc3ea401e91fd620128b1c8ee) · [Сохранённый report.json](C:/Users/Pavel/AppData/Local/UniversalAI/runs/e907e36fc3ea401e91fd620128b1c8ee/artifacts/report.json)
 
 ## История
 
