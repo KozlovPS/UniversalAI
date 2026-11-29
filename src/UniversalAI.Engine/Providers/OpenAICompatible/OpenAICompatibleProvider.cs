@@ -199,6 +199,7 @@ public class OpenAICompatibleProvider : IAIProvider
             Encoding.UTF8,
             "application/json");
 
+        request.ObserveHttpBody?.Invoke(json);
         using HttpResponseMessage response =
             await _http.SendAsync(httpRequest, cancellationToken);
 

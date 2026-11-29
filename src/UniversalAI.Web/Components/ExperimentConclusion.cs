@@ -22,6 +22,22 @@ public sealed record ExperimentConclusion(string Finding, string Evidence, strin
             finding = !foundation.Completed ? "Прогон не завершён; показаны сохранённые этапы." : foundation.Conclusion;
             scope += " Ошибки API, нарушения формата и успешное завершение протокола различаются. Непройденные проверки не скрываются.";
         }
+        else if (view.Orchestration is { } orchestration)
+        {
+            finding = orchestration.Completed && passed == total
+                ? "Агент провёл сводку через три MCP-сервера, различил два одноимённых инструмента и сохранил работу доступных серверов при отказе."
+                : "Часть маршрутов и проверок закрытия соединений требует разбора по сохранённым этапам.";
+            evidence += $" Сценариев со всеми проверками — {outcomes.Count(outcome => outcome.Total > 0 && outcome.Passed == outcome.Total)} из {orchestration.Stages.Length}.";
+            scope = "Условия проверены на контрольных данных. Запись и чтение выполнял сторонний сервер filesystem. В записи есть фактический провайдер модели.";
+        }
+        else if (view.Composition is { } composition)
+        {
+            finding = composition.Completed && passed == total
+                ? "Успешная цепочка сохранила сводку. При пустой выборке и сбоях цепочка остановилась на ожидаемом шаге."
+                : "Сохранённые результаты показывают, на каких шагах цепочка исполнилась или остановилась.";
+            evidence += $" Сценариев со всеми проверками — {outcomes.Count(outcome => outcome.Total > 0 && outcome.Passed == outcome.Total)} из {composition.Stages.Length}.";
+            scope = "Вызовы MCP выполнены на изолированной контрольной выборке. Ошибки источника, обработки и записи заданы отдельно для трёх сценариев.";
+        }
         else if (benchmarkId == "day15" && view.MemoryUpdates is { } updates)
         {
             finding = !updates.Completed ? "Прогон не завершён: доступны частичные проверки обновления памяти."

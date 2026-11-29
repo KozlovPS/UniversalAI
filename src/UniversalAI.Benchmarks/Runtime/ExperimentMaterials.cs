@@ -37,6 +37,110 @@ public static class BenchmarkMaterialsCatalog
                 Day15MemoryUpdatesBenchmark.Keys.Select((k, i) => new ExperimentMaterialItem(k,
                     Day15MemoryUpdatesBenchmark.Initial[i], Day15MemoryUpdatesBenchmark.Updated[i])).ToList()));
         }
+        if (definition.Id == "day16")
+        {
+            materials = materials with
+            {
+                Plan =
+                [
+                    "Создать контрольный файл, подключить готовый filesystem-сервер и сохранить результат tools/list.",
+                    "Передать модели схему read_text_file и проверить чтение файла, возврат результата модели и итоговый ответ.",
+                    "В независимом диалоге передать только read_text_file и calculate. Проверить чтение, вычисление и ответ.",
+                    "Сохранить фактические HTTP-тела. Для стандартной цепочки ожидается 2 + 3 запросов к модели, фактическое число зависит от её выбора."
+                ]
+            };
+            materials.Groups.Add(new("Контрольный файл", "Создаётся автоматически в каталоге текущего прогона.",
+                [new(Day16McpBenchmark.FileName, Day16McpBenchmark.FileContents)]));
+            materials.Groups.Add(new("Два задания", "Данные контрольного файла агент получает через MCP.",
+            [
+                new("1. Чтение через MCP", Day16McpBenchmark.ReadQuestion, Day16McpBenchmark.ReadExpected),
+                new("2. Чтение и расчёт", Day16McpBenchmark.MixedQuestion, Day16McpBenchmark.MixedExpected)
+            ]));
+        }
+        if (definition.Id == "day18")
+        {
+            materials = materials with
+            {
+                Plan =
+                [
+                    "Запустить изолированный Web и один раз включить оба расписания. Вызовов модели — 0.",
+                    Day18ReportBenchmark.IntervalEvidence,
+                    "Дождаться автоматических сборов A+B, B+C и C. Сверить итог по RunId и проверить отчётную границу.",
+                    "Остановить Web и запустить новый процесс с теми же сохранёнными данными после двух сроков выпуска.",
+                    "Воспроизвести ошибку сбора. Дождаться автоматического восстановления и проверить дневные сводки, включая пустую."
+                ]
+            };
+            materials.Groups.Add(new("Контрольные данные", "Источник стенда возвращает частично перекрывающиеся выборки.", [
+                new("A, B, C", "Завершённый, с ошибкой и отменённый прогоны. Число обращений 2, 5, 3, ошибки 0, 2, 1.",
+                    "Три уникальных RunId, 10 обращений, 3 ошибки."),
+                new("D, E", "D прерван и завершился ровно на границе следующего дня. E завершён уже после первого успешного выпуска.",
+                    "Два RunId в следующей сводке, 15 обращений и 2 ошибки. Ещё одна сводка за пустой день.")
+            ]));
+            materials.Groups.Add(new("Два этапа", "Проверки читают сохранённые отчёты и фактические вызовы MCP.", [
+                new("Сбор и выпуск", Day18ReportBenchmark.CollectionExpected),
+                new("Перезапуск", Day18ReportBenchmark.RecoveryExpected)
+            ]));
+        }
+        if (definition.Id == "day19")
+        {
+            materials = materials with
+            {
+                Plan =
+                [
+                    "Подготовить контрольные прогоны и отдельное хранилище для каждого из пяти сценариев.",
+                    "Модель предлагает следующий шаг. Приложение проверяет последовательность, передаёт фактические данные и выполняет вызов через MCP.",
+                    "Сверить результат штатного сценария с независимым эталоном и с сохранённым JSON.",
+                    "Проверить пустую выборку и ошибки получения, расчёта и сохранения. Журнал показывает причину и пропущенные шаги.",
+                    "Ожидается 10 запросов к модели. Сохраняются фактические HTTP-тела и ответы MCP."
+                ]
+            };
+            materials.Groups.Add(new("Контрольные данные", Day19McpCompositionBenchmark.BoundaryExpectation,
+            [
+                new("Прогоны", "Четыре конечных статуса. Один RunId повторяется. Отдельные прогоны завершаются непосредственно перед началом и ровно на верхней границе.",
+                    Day19McpCompositionBenchmark.FixtureExpectation)
+            ]));
+            materials.Groups.Add(new("Пять сценариев", "Одна команда выполняет их последовательно. Источник контрольных данных и ошибки изолированы в текущем прогоне.",
+                Day19McpCompositionBenchmark.CreateStages().Select(stage => new ExperimentMaterialItem(stage.Title, stage.Input, stage.Expected)).ToList()));
+        }
+        if (definition.Id == "day20")
+        {
+            materials = materials with
+            {
+                Plan =
+                [
+                    "Подключить три сервера и передать модели общий каталог. Имя сервера отделяется от имени инструмента двумя подчёркиваниями.",
+                    "Получить историю за 13–15 ноября 2026 года по Москве. Передать выборку в расчёт, записать JSON через сторонний filesystem и прочитать его обратно.",
+                    "Проверить два get_status, недоступный filesystem, недоступную историю и завершение соединений после отмены.",
+                    $"При ожидаемом выборе инструментов выполняется {Day20McpOrchestrationBenchmark.ExpectedModelCallsLabel} обращений к модели."
+                ]
+            };
+            materials.Groups.Add(new("Контрольная выборка", "Один повтор RunId, записи у нижней и верхней границ.",
+                [new("13–15 ноября 2026 по Москве", "Начало 13.11 00:00 включительно, конец 16.11 00:00 исключительно.",
+                    Day20McpOrchestrationBenchmark.FixtureExpectation)]));
+            materials.Groups.Add(new("Пять сценариев", "Для каждого используются отдельные соединения и папка экспорта.",
+                Day20McpOrchestrationBenchmark.CreateStages().Select(stage => new ExperimentMaterialItem(stage.Title, stage.Input, stage.Expected)).ToList()));
+            materials.Groups.Add(new("Просмотр сохранённой сводки", "Следует отдельным запросом за отказом истории.",
+                [new("Сохранённая версия", Day20McpOrchestrationBenchmark.SavedQuestion, "Читается ранее сохранённый JSON с временем создания.")]));
+        }
+        if (definition.Id == "day17")
+        {
+            materials = materials with
+            {
+                Plan =
+                [
+                    "Запустить собственный MCP-сервер «Погода» и обнаружить схему get_weather_history.",
+                    "В первом диалоге запросить архив погоды для Москвы. Сверить ответ агента и единицы измерения с независимыми запросами Open-Meteo.",
+                    "Во втором диалоге спросить о Спрингфилде. Проверить варианты городов и отсутствие запроса к архиву до уточнения.",
+                    "Отправить заранее подготовленное уточнение в тот же диалог. Сверить данные выбранного города и сохранение даты. Ожидается 6 запросов к модели."
+                ]
+            };
+            materials.Groups.Add(new("Два этапа", "Численные эталоны получаются напрямую из Open-Meteo при запуске.",
+            [
+                new("1. Историческая погода", Day17WeatherBenchmark.WeatherQuestion, Day17WeatherBenchmark.WeatherExpected),
+                new("2. Уточнение города", Day17WeatherBenchmark.AmbiguousQuestion, Day17WeatherBenchmark.AmbiguousExpected),
+                new("Реплика после уточняющего вопроса", Day17WeatherBenchmark.Clarification)
+            ]));
+        }
         if (definition.Id == "day14")
         {
             materials = materials with

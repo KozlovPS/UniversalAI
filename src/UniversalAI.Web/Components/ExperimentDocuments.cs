@@ -1,4 +1,5 @@
 using System.Text.Json;
+using UniversalAI.Benchmarks;
 using UniversalAI.Benchmarks.Runtime;
 
 namespace UniversalAI.Web.Components;
@@ -122,6 +123,59 @@ public sealed class ExperimentDocuments
                     foundation.Day == 2 ? $"Парсинг JSON: {group.Count(o => o.Parseable == true)}/{group.Count()}; схема: {group.Count(o => o.SchemaValid == true)}/{group.Count()}; ошибки: {group.Count(o => o.Error != null)}."
                     : "Production API/agent/storage; локальные оценки отделены от usage API."));
         }
+        Day16McpBenchmark.Report? mcp = null;
+        Day17WeatherBenchmark.Report? weather = null;
+        Day18ReportBenchmark.Report? scheduling = null;
+        if (run.BenchmarkId == "day16" && report.ValueKind == JsonValueKind.Object)
+        {
+            try { mcp = report.Deserialize<Day16McpBenchmark.Report>(FileRunStore.Json); }
+            catch (JsonException) { doc.Notices.Add("Не удалось прочитать оценки вызовов MCP из отчёта."); }
+            if (mcp?.Stages is { } stages)
+            {
+                doc.ReportComplete = mcp.Completed;
+                foreach (var stage in stages)
+                    doc.Outcomes.Add(new(stage.Title, stage.Checks.Count(c => c.Passed), stage.Checks.Count,
+                        stage.Error ?? Day16McpBenchmark.StatusText(stage.Status)));
+            }
+        }
+        if (run.BenchmarkId == "day17" && report.ValueKind == JsonValueKind.Object)
+        {
+            try { weather = report.Deserialize<Day17WeatherBenchmark.Report>(FileRunStore.Json); }
+            catch (JsonException) { doc.Notices.Add("Не удалось прочитать оценки Open-Meteo из отчёта."); }
+            if (weather?.Stages is { } stages)
+            {
+                doc.ReportComplete = weather.Completed;
+                foreach (var stage in stages)
+                    doc.Outcomes.Add(new(stage.Title, stage.Checks.Count(c => c.Passed), stage.Checks.Count,
+                        stage.Error ?? Day17WeatherBenchmark.StatusText(stage.Status)));
+            }
+        }
+        if (run.BenchmarkId == "day18" && report.ValueKind == JsonValueKind.Object)
+        {
+            try { scheduling = report.Deserialize<Day18ReportBenchmark.Report>(FileRunStore.Json); }
+            catch (JsonException) { doc.Notices.Add("Не удалось прочитать оценки планировщика из отчёта."); }
+            if (scheduling?.Stages is { } stages)
+            {
+                doc.ReportComplete = scheduling.Completed;
+                foreach (var stage in stages)
+                    doc.Outcomes.Add(new(stage.Title, stage.Checks.Count(c => c.Passed), stage.Checks.Count,
+                        stage.Error ?? (stage.Snapshot == null ? "Ожидает запуска" : stage.Expected)));
+            }
+        }
+        if (view.Composition is { } composition)
+        {
+            doc.ReportComplete = composition.Completed;
+            foreach (var stage in composition.Stages)
+                doc.Outcomes.Add(new(stage.Title, stage.Checks.Count(check => check.Passed), stage.Checks.Count,
+                    stage.Error ?? stage.Outcome?.Answer ?? stage.Expected));
+        }
+        if (view.Orchestration is { } orchestration)
+        {
+            doc.ReportComplete = orchestration.Completed;
+            foreach (var stage in orchestration.Stages)
+                doc.Outcomes.Add(new(stage.Title, stage.Checks.Count(check => check.Passed), stage.Checks.Count,
+                    stage.Error ?? stage.Outcome?.Answer ?? stage.Expected));
+        }
         foreach (var result in Array(report, "Results"))
         {
             if (Number(result, "CorrectTasks") is { } passed && Number(result, "TaskCount") is { } total)
@@ -176,7 +230,31 @@ public sealed class ExperimentDocuments
                 .Where(m => m != null).DistinctBy(m => m!.Content).Select((m, i) => new ExperimentMaterialItem($"Вход {i + 1}", m!.Content)).ToList()));
         if (view.Calls.FirstOrDefault()?.Request.Messages.FirstOrDefault(m => m.Role == "system") is { } rule)
             doc.Materials.Groups.Add(new("Правило ответа", "Системная инструкция из первого сохранённого запроса.", [new("system", rule.Content)]));
-        doc.Conclusion = ExperimentConclusion.Create(run.BenchmarkId, view, doc.Outcomes);
+        doc.Conclusion = mcp != null
+            ? new ExperimentConclusion(
+                !mcp.Completed ? "Один или оба сценария не завершились. Доступные вызовы и причины остановки сохранены."
+                    : mcp.Stages.All(s => s.Checks.Count > 0 && s.Checks.All(c => c.Passed))
+                        ? "Агент прочитал файл через сторонний MCP-сервер, затем выполнил локальное вычисление по полученным данным."
+                        : "Оба сценария дошли до ответа модели. Часть проверок чтения, вычисления или состава запроса не пройдена.",
+                $"Проверок пройдено {doc.Outcomes.Sum(o => o.Passed)} из {doc.Outcomes.Sum(o => o.Total)}.",
+                "В отчёте показаны вызовы этой модели для контрольного файла и каталога инструментов текущего прогона.")
+            : weather != null
+                ? new ExperimentConclusion(
+                    !weather.Completed ? "Один или оба этапа не завершились. Доступные ответы и причины остановки сохранены."
+                        : weather.Stages.All(s => s.Checks.Count > 0 && s.Checks.All(c => c.Passed))
+                            ? "Агент запросил архивную погоду, показал варианты неоднозначного города и сохранил дату при уточнении."
+                            : "Оба этапа дошли до ответа модели. Результаты проверены по журналу вызовов и прямым ответам Open-Meteo.",
+                    $"Проверок пройдено {doc.Outcomes.Sum(o => o.Passed)} из {doc.Outcomes.Sum(o => o.Total)}.",
+                    "Эталон получен прямыми запросами Open-Meteo. Сырой ответ модели и запросы MCP-сервера сохранены отдельно.")
+                : scheduling != null
+                    ? new ExperimentConclusion(
+                        !scheduling.Completed ? "Протокол планировщика не завершён. Доступные сборы, сводки и причины остановки сохранены."
+                            : scheduling.Stages.All(s => s.Checks.Count > 0 && s.Checks.All(c => c.Passed))
+                                ? "Планировщик собрал данные через MCP и после перезапуска выпустил догоняющие дневные сводки."
+                                : "Планировщик выполнил оба этапа. Некоторые проверки поведения не пройдены.",
+                        $"Проверок пройдено {doc.Outcomes.Sum(o => o.Passed)} из {doc.Outcomes.Sum(o => o.Total)}.",
+                        "Эталон составлен по контрольным прогонам. Сборы и выпуск выполнялись по таймерам двух отдельных процессов Web.")
+                    : ExperimentConclusion.Create(run.BenchmarkId, view, doc.Outcomes);
         return doc;
     }
 }

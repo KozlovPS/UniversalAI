@@ -1,0 +1,176 @@
+@using UniversalAI.Benchmarks
+@using UniversalAI.Benchmarks.Reporting
+
+<div class="workbench has-mcp-evidence reporting-workbench">
+    <p class="reporting-run-intro">@Day18ReportBenchmark.ModelExplanation</p>
+    <div class="stage-strip" aria-label="Этапы эксперимента">
+        @foreach (var stage in Stages)
+        {
+            <button class="stage-chip @(Selected?.Id == stage.Id ? "selected" : "")" type="button"
+                    aria-pressed="@(Selected?.Id == stage.Id)" @onclick="() => Select(stage.Id)">
+                <span class="stage-index">@(Stages.IndexOf(stage) + 1)</span>
+                <span><strong>@stage.Title</strong><small>@StageStatus(stage.Id)</small></span>
+            </button>
+        }
+    </div>
+    <div class="playback-bar">
+        <div class="playback-now"><div><h3>@Selected?.Title</h3></div></div>
+        <div class="playback-controls">@LaunchAction
+            @if (_selectedId != null && Active)
+            {
+                <button type="button" class="screen-button" @onclick="() => Select(null)">Следить за этапом</button>
+            }
+        </div>
+    </div>
+    <div class="workbench-columns @(_showChecks ? "show-inspector" : "")">
+        <section class="dialogue-pane" aria-label="События планировщика">
+            <header class="pane-heading">
+                <div><strong>События планировщика</strong><span class="pane-counter">@Events.Length</span></div>
+                <button type="button" class="screen-button mobile-inspect" @onclick="() => _showChecks = true">Проверки →</button>
+            </header>
+            <div class="conversation-stream" tabindex="0">
+                <p class="reporting-calendar">@Day18ReportBenchmark.IntervalEvidence</p>
+                @if (Active && SelectedStage?.WaitingFor is { } waiting)
+                {
+                    <p class="reporting-now" role="status">@waiting</p>
+                }
+                @if (Events.Length > 0)
+                {
+                    <ol class="reporting-timeline">
+                        @foreach (var item in Events)
+                        {
+                            <li class="reporting-event @(item.IsError ? "reporting-event-error" : "")">
+                                <header>
+                                    <h4>@item.Title</h4>
+                                    @if (item.At is { } time)
+                                    {
+                                        <time datetime="@time.ToString("o")">@ReportPeriods.ToMoscow(time).ToString("dd.MM HH:mm:ss") МСК</time>
+                                    }
+                                </header>
+                                <p>@item.Summary</p>
+                                @if (item.Facts.Count > 0)
+                                {
+                                    <dl>
+                                        @foreach (var fact in item.Facts)
+                                        {
+                                            <div><dt>@fact.Label</dt><dd>@fact.Value</dd></div>
+                                        }
+                                    </dl>
+                                }
+                                @if (item.Trace is { } trace)
+                                {
+                                    <details class="evidence-details">
+                                        <summary>Вызовы MCP · @string.Join(" → ", trace.Calls.Select(call => call.Tool))</summary>
+                                        <ul class="reporting-mcp">
+                                            @foreach (var call in trace.Calls)
+                                            {
+                                                <li><code>@call.Tool</code> · @ToolDescription(call.Tool) · @(call.Error == null ? "Успешно" : "Ошибка")</li>
+                                            }
+                                        </ul>
+                                        <details class="evidence-details">
+                                            <summary>Схемы, аргументы и ответы (JSON)</summary>
+                                            <pre class="report-preview">@JsonSerializer.Serialize(trace, FileRunStore.Json)</pre>
+                                        </details>
+                                    </details>
+                                }
+                            </li>
+                        }
+                    </ol>
+                }
+                else if (!string.IsNullOrWhiteSpace(Search) || SelectedStage?.WaitingFor == null)
+                {
+                    <div class="workbench-empty">
+                        <h3>@(!string.IsNullOrWhiteSpace(Search) ? "Совпадений нет" : Active ? "Этап ещё не начался" : "В записи нет событий этапа")</h3>
+                        <p>@Selected?.Description</p>
+                    </div>
+                }
+            </div>
+        </section>
+        <aside class="inspector-pane" aria-label="Проверки этапа">
+            <header class="pane-heading">
+                <div><strong>Проверки этапа</strong></div>
+                <button type="button" class="screen-button mobile-inspect" @onclick="() => _showChecks = false">← События</button>
+            </header>
+            <div class="inspector-scroll" tabindex="0">
+                <p class="inspector-note">@Selected?.Description</p>
+                @if (SelectedStage?.Checks is { Count: > 0 } checks)
+                {
+                    <p class="reporting-check-count">Пройдено @checks.Count(check => check.Passed) из @checks.Count</p>
+                    @foreach (var check in checks)
+                    {
+                        <div class="reporting-check @(!check.Passed ? "reporting-check-failed" : "")">
+                            <strong aria-hidden="true">@(check.Passed ? "✓" : "×")</strong><span class="sr-only">@(check.Passed ? "Пройдена" : "Не пройдена")</span>@check.Name
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="inspector-note">Результаты проверок появятся после записи событий.</p>
+                }
+            </div>
+        </aside>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ExperimentPresentation? Presentation { get; set; }
+    [Parameter] public Day18ReportBenchmark.Report? Evidence { get; set; }
+    [Parameter] public string Search { get; set; } = "";
+    [Parameter] public bool Follow { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public RenderFragment? LaunchAction { get; set; }
+
+    private readonly List<ExperimentStage> _initialStages =
+    [
+        new() { Id = "collection", Title = "Автоматические сборы и сводка", Description = Day18ReportBenchmark.CollectionExpected },
+        new() { Id = "restart", Title = "Перезапуск и догоняющий выпуск", Description = Day18ReportBenchmark.RecoveryExpected }
+    ];
+    private string? _selectedId;
+    private string? _followedId;
+    private bool _showChecks;
+    private List<ExperimentStage> Stages => Presentation?.Stages is { Count: > 0 } stages ? stages : _initialStages;
+    private ExperimentStage? Selected { get; set; }
+    private Day18ReportBenchmark.Stage? SelectedStage => Evidence?.Stages.FirstOrDefault(stage => stage.Id == Selected?.Id);
+    private ReportExperimentTimeline.Event[] Events { get; set; } = [];
+
+    protected override void OnParametersSet() => UpdateEvents();
+
+    private void UpdateEvents()
+    {
+        if (Active && Follow)
+            _followedId = Evidence?.Stages.LastOrDefault(stage => stage.WaitingFor != null || stage.Snapshot != null || stage.Error != null)?.Id;
+        Selected = Stages.FirstOrDefault(stage => stage.Id == (_selectedId ?? _followedId)) ?? Stages.FirstOrDefault();
+        var timeline = ReportExperimentTimeline.Build(Evidence, Selected?.Id);
+        Events = string.IsNullOrWhiteSpace(Search) ? timeline.ToArray() : timeline.Where(item =>
+            Matches(item.Title) || Matches(item.Summary) || item.Facts.Any(fact => Matches(fact.Label) || Matches(fact.Value)) ||
+            item.Trace?.Calls.Any(call => Matches(call.Tool)) == true).ToArray();
+    }
+
+    private bool Matches(string value) => value.Contains(Search, StringComparison.OrdinalIgnoreCase);
+
+    private string StageStatus(string id)
+    {
+        var stage = Evidence?.Stages.FirstOrDefault(item => item.Id == id);
+        if (stage?.Error != null) return "Ошибка этапа";
+        if (Active && stage?.WaitingFor != null) return "Выполняется";
+        return stage is { Checks.Count: > 0 }
+            ? $"Пройдено {stage.Checks.Count(check => check.Passed)} из {stage.Checks.Count}"
+            : "Ожидает запуска";
+    }
+
+    private void Select(string? id)
+    {
+        _selectedId = id;
+        _showChecks = false;
+        UpdateEvents();
+    }
+
+    private static string ToolDescription(string tool) => tool switch
+    {
+        "get_runs" => "Получить завершённые прогоны",
+        "save_collection" => "Сохранить сбор и курсор",
+        "read_runs" => "Прочитать накопленные прогоны за сутки",
+        _ => tool
+    };
+}
+

@@ -1,5 +1,10 @@
 @page "/chat"
 @using Microsoft.JSInterop
+@using System.Text.RegularExpressions
+@using UniversalAI.Core
+@using UniversalAI.Services.Mcp
+@using UniversalAI.Services.Orchestration
+@using UniversalAI.Services.Reports
 @rendermode InteractiveServer
 @implements IAsyncDisposable
 @inject IJSRuntime JS
@@ -27,6 +32,92 @@
     <details class="panel chat-settings"><summary>Настройки диалога <span>@_current.MemoryStrategy · @_current.AgentId</span></summary>
     <section class="stack">
         <div class="form-row"><label>Подключение<select @bind="_provider" disabled="@Unavailable" @bind:after="ProviderChanged">@foreach (var p in _providers) { <option value="@p.Id">@p.Name</option> }</select></label><label>Ответы<select @bind="_agent" disabled="@Unavailable">@foreach (var a in _agents.Where(a => a.Id is "direct" or "tools" or "evolving")) { <option value="@a.Id">@a.Name</option> }</select></label><label>Память<select @bind="_memory" disabled="@Unavailable"><option>Summary</option><option>SlidingWindow</option><option>StickyFacts</option><option>Layered</option></select></label></div>
+        <div class="chat-mcp-settings">
+            <label>MCP-сервер
+                <select value="@_mcpServerId" @onchange="ChangeMcpServer" disabled="@Unavailable">
+                    <option value="">Без MCP-сервера</option>
+                    @foreach (var server in _mcpServers)
+                    {
+                        <option value="@server.Id">@server.Name</option>
+                    }
+                    @if (_mcpServerId.Length > 0 && !_mcpServers.Any(s => s.Id == _mcpServerId))
+                    {
+                        <option value="@_mcpServerId">@_mcpServerId</option>
+                    }
+                </select>
+            </label>
+            @if (_mcpServerId == McpOrchestrationChatEvidence.ServerGroupId)
+            {
+                @if (_mcpProbe == null)
+                {
+                    <p class="chat-mcp-status" role="status">Проверяем три соединения MCP…</p>
+                }
+                else if (_mcpProbe.Servers.Count == 0)
+                {
+                    <p class="chat-tool-error" role="status">@_mcpProbe.Error</p>
+                }
+                else
+                {
+                    <ul class="chat-tool-list" aria-label="Серверы оркестрации MCP">
+                        @foreach (var server in _mcpProbe.Servers)
+                        {
+                            <li>
+                                <strong>@server.ServerName</strong>
+                                <span class="@(server.Connected ? "muted" : "chat-tool-error")">@(server.Connected ? "Подключён" : server.Error ?? "Недоступен")</span>
+                                @foreach (var tool in server.Tools.Where(tool => tool.Enabled))
+                                {
+                                    <code>@($"{server.ServerId}__{tool.Name}")</code>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <p class="muted">Напишите «Собери отчёт за вчера, выгрузи его и проверь файл». «Проверь статус серверов» проверяет маршруты «История» и «Отчёты».</p>
+                }
+                @if (Modules.Tasks || Modules.Invariants)
+                {
+                    <p class="muted">Задачи и строгие инварианты имеют приоритет.</p>
+                }
+            }
+            else if (_mcpServerId.Length > 0)
+            {
+                <p class="chat-mcp-status" role="status">
+                    @if (_mcpProbe is null)
+                    {
+                        <span>Подключение…</span>
+                    }
+                    else if (_mcpProbe.Connected)
+                    {
+                        <span>Подключено · обнаружено инструментов: @_mcpProbe.Tools.Count</span>
+                    }
+                    else
+                    {
+                        <span class="chat-tool-error">Подключение не удалось. @_mcpProbe.Error</span>
+                    }
+                </p>
+                @if (_mcpProbe is { Connected: true, Tools.Count: > 0 } probe)
+                {
+                    <ul class="chat-tool-list" aria-label="Обнаруженные инструменты MCP">
+                        @foreach (var tool in probe.Tools)
+                        {
+                            <li><code>@tool.Name</code> <span class="muted">@(tool.Enabled ? "Доступен агенту" : "Недоступен агенту")</span></li>
+                        }
+                    </ul>
+                }
+                @if (_agent != "tools" || Modules.Tasks || Modules.Invariants)
+                {
+                    <p class="muted">Вызовы MCP доступны в режиме «Агент с инструментами». Задачи и строгие инварианты имеют приоритет.</p>
+                }
+                else if (_mcpProbe?.Connected == true)
+                {
+                    <p class="muted">@(_mcpServerId switch
+                    {
+                        WeatherMcpServer.Id => "Спросите о погоде за прошедшую дату и укажите город.",
+                        ManualReportsMcpServer.Id => "Напишите «Собери и сохрани сводку по экспериментам за вчера» или «Покажи сохранённую сводку за вчера».",
+                        _ => "Для чтения укажите имя или относительный путь к файлу в сообщении."
+                    })</p>
+                }
+            }
+        </div>
         <div class="form-row"><label>Модель<input @bind="_model" disabled="@Unavailable" /></label><label>Температура<input type="number" step="0.1" min="0" max="2" @bind="_temperature" disabled="@Unavailable" /></label><label>Лимит ответа<input type="number" min="1" @bind="_maxTokens" disabled="@Unavailable" /></label></div>
         <details><summary>Параметры контекста</summary><div class="form-row"><label>Последние сообщения<input type="number" min="2" @bind="_keep" /></label><label>Пакет summary<input type="number" min="1" @bind="_batch" /></label><label class="check"><input type="checkbox" @bind="_enabled" /> Память включена</label></div><label>Системный промпт<textarea rows="3" @bind="_prompt"></textarea></label></details>
         <div><button class="secondary" disabled="@Unavailable" @onclick="Save">Сохранить настройки</button></div>
@@ -95,12 +186,116 @@
         <div class="section-heading"><h2>Сообщения</h2><span class="muted">@_messages.Count / @_total</span></div>
         @if (_total > _messages.Count) { <button class="secondary" disabled="@Unavailable" @onclick="LoadEarlier">Показать предыдущие сообщения (@(_total - _messages.Count))</button> }
         @if (_messages.Count == 0) { <div class="empty"><span>◌</span><h3>Начните разговор</h3><p>Выберите подключение и модель, затем отправьте сообщение.</p></div> }
-        @foreach (var message in _messages) { <article class="message @message.Role"><div class="message-role">@(message.Role == "user" ? "ВЫ" : message.Role == "assistant" ? "АССИСТЕНТ" : message.Role.ToUpperInvariant())</div><div class="message-content">@message.Content</div>@if (message.ToolCalls?.Count > 0) { <details><summary>Вызовы инструментов</summary><pre>@JsonSerializer.Serialize(message.ToolCalls, new JsonSerializerOptions { WriteIndented = true })</pre></details> }</article> }
-        @if (_request != null) { <p class="muted">Ожидаем ответ модели…</p> }
+        @foreach (var entry in VisibleMessages(_messages))
+        {
+            var message = entry.Message;
+            string? weatherSource = WeatherSource(entry.ToolResults);
+            <article class="message @message.Role" @key="message">
+                <div class="message-role">@(message.Role == "user" ? "ВЫ" : message.Role == "assistant" ? "АССИСТЕНТ" : message.Role.ToUpperInvariant())</div>
+                @if (weatherSource != null)
+                {
+                    string escapedSource = Regex.Escape(weatherSource);
+                    var link = Regex.Match(message.Content, $@"\[[^\]\r\n]+\]\({escapedSource}\)|{escapedSource}");
+                    @if (link.Success)
+                    {
+                        <div class="message-content">@(message.Content[..link.Index])<a href="@weatherSource" target="_blank" rel="noopener noreferrer">Open‑Meteo</a>@(message.Content[(link.Index + link.Length)..])</div>
+                    }
+                    else
+                    {
+                        <div class="message-content">@message.Content</div>
+                        <div class="chat-weather-source">Источник · <a href="@weatherSource" target="_blank" rel="noopener noreferrer">Open‑Meteo</a></div>
+                    }
+                }
+                else
+                {
+                    <div class="message-content">@message.Content</div>
+                }
+                @if ((message.ManualReport?.SavedReportId ?? message.McpOrchestration?.SavedReportId) is { } savedReportId)
+                {
+                    <div class="chat-report-link"><a href="@SavedManualReport.Link(savedReportId)">Открыть сохранённую сводку</a></div>
+                }
+                @if (message.McpOrchestration?.ExportFile is { } file)
+                {
+                    <div class="chat-report-link"><a href="@McpOrchestrationChatEvidence.ExportLink(file)" target="_blank" rel="noopener">Открыть проверенный файл JSON</a></div>
+                }
+                @if (message.McpOrchestration is { Steps.Count: > 0 } orchestration)
+                {
+                    <details class="chat-tool-details">
+                        <summary>Вызовы инструментов · @orchestration.Steps.Count</summary>
+                        <ol class="chat-report-steps">
+                            @foreach (var step in orchestration.Steps)
+                            {
+                                <li>
+                                    <div class="chat-report-step-heading"><strong>@step.Title</strong><span class="chat-report-step-status @(step.Status == ManualReportStepStatus.Failed ? "chat-tool-error" : "")">@ReportStepStatus(step.Status)</span></div>
+                                    <span class="muted">@(orchestration.Connections.FirstOrDefault(connection => connection.Probe.ServerId == step.ServerId)?.Probe.ServerName ?? step.ServerId) · <code>@step.PublishedName</code></span>
+                                    <p>@step.Detail</p>
+                                </li>
+                            }
+                        </ol>
+                        <button type="button" class="text-button" @onclick='() => DownloadMcpJournal("orchestration-mcp-journal.json", orchestration)'>Скачать журнал MCP ↓</button>
+                    </details>
+                }
+                else if (message.ManualReport is { Steps.Count: > 0 } report)
+                {
+                    <details class="chat-tool-details">
+                        <summary>Вызовы инструментов · @report.Steps.Count</summary>
+                        <ol class="chat-report-steps">
+                            @foreach (var step in report.Steps)
+                            {
+                                <li>
+                                    <div class="chat-report-step-heading"><strong>@step.Title</strong><span class="chat-report-step-status @(step.Status == ManualReportStepStatus.Failed ? "chat-tool-error" : "")">@ReportStepStatus(step.Status)</span></div>
+                                    <p>@step.Detail</p>
+                                </li>
+                            }
+                        </ol>
+                        <button type="button" class="text-button" @onclick='() => DownloadMcpJournal("report-mcp-journal.json", report)'>Скачать журнал MCP ↓</button>
+                    </details>
+                }
+                else if (entry.ToolResults.Count > 0)
+                {
+                    <details class="chat-tool-details">
+                        <summary>Вызовы инструментов · @entry.ToolResults.Count</summary>
+                        <ol class="chat-tool-list">
+                            @foreach (var result in entry.ToolResults)
+                            {
+                                var execution = result.ToolExecution;
+                                bool failed = execution?.IsError ?? IsLegacyToolError(result.Content);
+                                <li>
+                                    <div><code>@result.FunctionName</code> <span class="muted">@(execution?.Source == "mcp" ? $"MCP · {execution.ServerName}" : "Локальный инструмент")</span></div>
+                                    @if (!string.IsNullOrEmpty(execution?.Path))
+                                    {
+                                        <div>Файл <code>@execution.Path</code></div>
+                                    }
+                                    @if (execution is { ServerId: WeatherMcpServer.Id })
+                                    {
+                                        <div>Аргументы <code>@execution.Arguments</code></div>
+                                    }
+                                    <div class="@(failed ? "chat-tool-error" : "muted")">@(failed ? "Ошибка" : "Выполнен")</div>
+                                    <pre>@ToolResultContent(result)</pre>
+                                </li>
+                            }
+                        </ol>
+                    </details>
+                }
+            </article>
+        }
+        @if (_request != null) { <p class="muted">@(_mcpServerId == ManualReportsMcpServer.Id ? "Обрабатываем сообщение…" : "Ожидаем ответ модели…")</p> }
     </section>
     <section class="panel composer"><label class="sr-only" for="message">Сообщение</label><textarea id="message" @ref="_composer" @bind="_input" @bind:event="oninput" rows="3" placeholder="Введите сообщение…" aria-describedby="composer-shortcuts" disabled="@Unavailable"></textarea><div id="composer-shortcuts" class="muted">Enter — отправить · Ctrl+Enter — новая строка</div><div class="section-heading"><span class="muted">@_model</span>@if (_request != null) { <button class="secondary" @onclick="Cancel">Отменить ожидание</button> } else { <button disabled="@(Unavailable || string.IsNullOrWhiteSpace(_input))" @onclick="Send">Отправить ↑</button> }</div></section>
     <section class="panel"><details><summary>Память диалога</summary><h3>Summary</h3><pre>@(_current.Summary ?? "Пока не создано")</pre><h3>Sticky Facts</h3><pre>@_current.FactsJson</pre></details></section>
-    @if (_turn != null) { <section class="panel"><h2>Последний ход</h2><p>Токены API: @_turn.TokenUsage.PromptTokens вход / @_turn.TokenUsage.CompletionTokens выход. Циклы инструментов: @_turn.ToolRounds.</p>@if (_turn.Context != null) { <p class="muted">Оценка истории: @_turn.Context.RawHistoryTokens → @_turn.Context.EffectiveHistoryTokens токенов.</p> }@if (_turn.Context?.LayerTokens is { } layers) { <p>Оценка добавленных токенов по слоям: диалог @layers.ShortTerm / задача @layers.Working / долговременная @layers.LongTerm. Это локальная оценка с обрамлением сообщений, не тарифицируемый usage API.</p> }<details><summary>Трасса и статистика</summary><pre>@JsonSerializer.Serialize(_turn, new JsonSerializerOptions { WriteIndented = true })</pre></details></section> }
+    @if (_turn != null)
+    {
+        <section class="panel">
+            <h2>Последний ход</h2>
+            <p>Токены API: @_turn.TokenUsage.PromptTokens вход / @_turn.TokenUsage.CompletionTokens выход. Циклы инструментов: @_turn.ToolRounds.</p>
+            @if (_turn.Context != null) { <p class="muted">Оценка истории: @_turn.Context.RawHistoryTokens → @_turn.Context.EffectiveHistoryTokens токенов.</p> }
+            @if (_turn.Context?.LayerTokens is { } layers) { <p>Оценка добавленных токенов по слоям: диалог @layers.ShortTerm / задача @layers.Working / долговременная @layers.LongTerm. Это локальная оценка с обрамлением сообщений, не тарифицируемый usage API.</p> }
+            @if (_messages.LastOrDefault() is not { ManualReport.Steps.Count: > 0 } and not { McpOrchestration.Steps.Count: > 0 })
+            {
+                <details><summary>Трасса и статистика</summary><pre>@JsonSerializer.Serialize(_turn, new JsonSerializerOptions { WriteIndented = true })</pre></details>
+            }
+        </section>
+    }
 }
 else { <section class="panel empty"><span>◌</span><h2>Ваше пространство для диалогов</h2><p>Выберите разговор в списке или создайте новый. Здесь будут его сообщения и память.</p></section> }
 </div></div>
@@ -108,7 +303,8 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private IReadOnlyList<ConversationInfo> _conversations = [];
     private IReadOnlyList<ProviderInfo> _providers = [];
     private IReadOnlyList<AgentInfo> _agents = [];
-    private List<UniversalAI.Core.ChatMessage> _messages = [];
+    private IReadOnlyList<McpServerInfo> _mcpServers = [];
+    private List<ChatMessage> _messages = [];
     private ConversationInfo? _current;
     private AgentTurnResult? _turn;
     private string _provider = "", _model = "", _agent = "direct", _memory = "Summary", _prompt = "", _input = "";
@@ -123,7 +319,7 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private bool _profileLearn = true;
     private double _temperature = 0.7;
     private bool _enabled = true, _busy, _opening;
-    private bool Unavailable => _busy || _opening;
+    private bool Unavailable => !RendererInfo.IsInteractive || _busy || _opening;
     private ConversationInfo? _deleteTarget;
     private ElementReference _cancelDelete;
     private ElementReference _confirmDelete;
@@ -131,7 +327,10 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private string? _error;
     private string _workingJson = "{}", _longTermJson = "{}";
     private CancellationTokenSource? _request;
-    protected override async Task OnInitializedAsync() { try { _conversations = await Workspace.ListAsync(); _providers = await Workspace.ProvidersAsync(); _agents = await Workspace.AgentsAsync(); if (_conversations.Count > 0) await Open(_conversations[0].Id); } catch (Exception e) { _error = e.Message; } }
+    private string _mcpServerId = "";
+    private McpServerProbe? _mcpProbe;
+    private CancellationTokenSource? _mcpProbeRequest;
+    protected override async Task OnInitializedAsync() { try { _conversations = await Workspace.ListAsync(); _providers = await Workspace.ProvidersAsync(); _agents = await Workspace.AgentsAsync(); _mcpServers = await Workspace.McpServersAsync(); if (_conversations.Count > 0) await Open(_conversations[0].Id); } catch (Exception e) { _error = e.Message; } }
     private void Fill(ConversationInfo c) { _current = c; _provider = c.ProviderProfileId ?? _providers.FirstOrDefault()?.Id ?? ""; _model = c.Model; _agent = c.AgentId is "task" or "invariants" ? "direct" : c.AgentId; _memory = c.MemoryStrategy; _keep = c.Keep; _batch = c.Batch; _enabled = c.CompressionEnabled; _temperature = c.Temperature; _maxTokens = c.MaxTokens; _prompt = c.SystemPrompt; _workingJson = c.WorkingMemoryJson; _longTermJson = c.FactsJson;
         var p = UniversalAI.Services.Context.UserProfileMemory.Parse(c.UserProfileJson);
         _profileName = p.Name; _profileLength = p.Length; _profileCode = p.Code; _profileTone = p.Tone; _profileConstraints = p.Constraints; _profileLearn = p.LearnFromDialogue;
@@ -205,12 +404,188 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     }
     private async Task Open(int id)
     {
+        await Open(id, checkMcp: true);
+    }
+
+    private async Task Open(int id, bool checkMcp)
+    {
         if (_opening) return;
         _opening = true; _error = null; _deleteTarget = null;
-        try { var conversation = await Workspace.GetAsync(id); var first = await Workspace.MessagesAsync(id, limit: 1); var page = await Workspace.MessagesAsync(id, Math.Max(0, first.Total - 100)); if (_current?.Id != id) { _invariantKey = ""; _invariantValue = ""; } Fill(conversation); _total = page.Total; _messages = page.Items.ToList(); _turn = null; }
-        catch (Exception e) { _error = e.Message; }
+        try
+        {
+            var conversation = await Workspace.GetAsync(id);
+            var first = await Workspace.MessagesAsync(id, limit: 1);
+            var page = await Workspace.MessagesAsync(id, Math.Max(0, first.Total - 100));
+            if (_current?.Id != id) { _invariantKey = ""; _invariantValue = ""; }
+            checkMcp |= _mcpServerId != (conversation.McpServerId ?? "");
+            _mcpServerId = conversation.McpServerId ?? "";
+            Fill(conversation); _total = page.Total; _messages = page.Items.ToList(); _turn = null;
+        }
+        catch (Exception e) { _error = e.Message; return; }
         finally { _opening = false; }
+        if (checkMcp && RendererInfo.IsInteractive)
+            await CheckMcp();
     }
+
+    private async Task ChangeMcpServer(ChangeEventArgs args)
+    {
+        if (_current == null || Unavailable) return;
+        string selected = args.Value?.ToString() ?? "";
+        if (selected == _mcpServerId) return;
+        _busy = true;
+        _error = null;
+        _mcpProbeRequest?.Cancel();
+        _mcpProbe = null;
+        _mcpServerId = selected;
+        try
+        {
+            bool useTools = selected.Length > 0 && _agent == "direct" &&
+                _providers.Any(p => p.Id == _provider && p.SupportsTools);
+            _current = await Workspace.UpdateAsync(_current.Id, new(
+                AgentId: useTools ? "tools" : null, McpServerId: selected));
+            if (useTools) _agent = _current.AgentId;
+        }
+        catch (Exception e)
+        {
+            _error = e.Message;
+            _mcpServerId = _current.McpServerId ?? "";
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await CheckMcp();
+    }
+
+    private async Task CheckMcp()
+    {
+        _mcpProbeRequest?.Cancel();
+        _mcpProbe = null;
+        string serverId = _mcpServerId;
+        if (serverId.Length == 0) return;
+        using var operation = new CancellationTokenSource();
+        _mcpProbeRequest = operation;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var result = await Workspace.ProbeMcpServerAsync(serverId, operation.Token);
+            if (!operation.IsCancellationRequested) _mcpProbe = result;
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            if (!operation.IsCancellationRequested)
+                _mcpProbe = new(serverId, _mcpServers.FirstOrDefault(s => s.Id == serverId)?.Name ?? serverId,
+                    false, e.Message, []);
+        }
+        finally
+        {
+            if (ReferenceEquals(_mcpProbeRequest, operation)) _mcpProbeRequest = null;
+        }
+    }
+
+    private static IEnumerable<VisibleMessage> VisibleMessages(IReadOnlyList<ChatMessage> messages)
+    {
+        List<ChatMessage> results = [];
+        foreach (var message in messages)
+        {
+            if (message.Role == "tool")
+            {
+                results.Add(message);
+                continue;
+            }
+            if (message.Role == "assistant" && message.ToolCalls?.Count > 0)
+            {
+                if (!string.IsNullOrWhiteSpace(message.Content)) yield return new(message, []);
+                continue;
+            }
+            yield return new(message, message.Role == "assistant" ? results : []);
+            results = [];
+        }
+    }
+
+    private static bool IsLegacyToolError(string result)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(result);
+            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("error", out _);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string ReportStepStatus(ManualReportStepStatus status) => status switch
+    {
+        ManualReportStepStatus.Succeeded => "Выполнено",
+        ManualReportStepStatus.Empty => "Нет данных",
+        ManualReportStepStatus.Failed => "Ошибка",
+        ManualReportStepStatus.Skipped => "Пропущено",
+        _ => "Ожидает выполнения"
+    };
+
+    private async Task DownloadMcpJournal<T>(string fileName, T evidence)
+    {
+        _composerModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./chat-composer.js");
+        await _composerModule.InvokeVoidAsync("downloadJson", fileName,
+            JsonSerializer.Serialize(evidence, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+    }
+
+    private static string ToolResultContent(ChatMessage result)
+    {
+        if (result.ToolExecution?.Source != "mcp")
+            return result.Content;
+
+        try
+        {
+            using var document = JsonDocument.Parse(result.Content);
+            var response = document.RootElement;
+            if (response.ValueKind != JsonValueKind.Object)
+                return result.Content;
+            if (response.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+                return error.GetString()!;
+            if (response.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+            {
+                var text = content.EnumerateArray()
+                    .Where(block => block.ValueKind == JsonValueKind.Object &&
+                        block.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+                        type.GetString() == "text" && block.TryGetProperty("text", out var value) &&
+                        value.ValueKind == JsonValueKind.String)
+                    .Select(block => block.GetProperty("text").GetString())
+                    .ToList();
+                if (text.Count > 0) return string.Join("\n", text);
+            }
+        }
+        catch (JsonException) { }
+        return result.Content;
+    }
+
+    private static string? WeatherSource(IReadOnlyList<ChatMessage> results)
+    {
+        foreach (var result in results)
+        {
+            if (result.ToolExecution is not { ServerId: WeatherMcpServer.Id, IsError: false }) continue;
+            try
+            {
+                using var document = JsonDocument.Parse(result.Content);
+                var response = document.RootElement;
+                if (response.ValueKind == JsonValueKind.Object &&
+                    response.TryGetProperty("structuredContent", out var content) && content.ValueKind == JsonValueKind.Object &&
+                    content.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String &&
+                    status.GetString() == "ok" &&
+                    content.TryGetProperty("sourceUrl", out var source) && source.ValueKind == JsonValueKind.String &&
+                    Uri.TryCreate(source.GetString(), UriKind.Absolute, out var uri) &&
+                    uri.Scheme == Uri.UriSchemeHttps && uri.Host == "open-meteo.com" && uri.UserInfo.Length == 0)
+                    return uri.AbsoluteUri;
+            }
+            catch (JsonException) { }
+        }
+        return null;
+    }
+
+    private sealed record VisibleMessage(ChatMessage Message, IReadOnlyList<ChatMessage> ToolResults);
     private void RequestDelete(ConversationInfo conversation) { if (!Unavailable) { _error = null; _deleteTarget = conversation; _focusDelete = true; } }
     private ElementReference _composer;
     private string? _boundComposerId;
@@ -282,7 +657,7 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private async Task Send()
     {
         if (_current == null || Unavailable || string.IsNullOrWhiteSpace(_input)) return; _busy = true; _error = null; _request = new();
-        try { await SaveCore(); var turn = await Workspace.SendAsync(_current.Id, _input, _request.Token); _input = ""; await Open(_current.Id); _turn = turn; _conversations = await Workspace.ListAsync(); }
+        try { await SaveCore(); var turn = await Workspace.SendAsync(_current.Id, _input, _request.Token); _input = ""; await Open(_current.Id, checkMcp: false); _turn = turn; _conversations = await Workspace.ListAsync(); }
         catch (OperationCanceledException) { _error = "Ожидание отменено. Отправленный текст сохранён в поле ввода."; }
         catch (Exception e) { _error = e.Message; }
         finally { _busy = false; _request.Dispose(); _request = null; }
@@ -295,7 +670,7 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
         {
             await SaveCore();
             var turn = await Workspace.SendAsync(_current.Id, command, _request.Token);
-            await Open(_current.Id); _turn = turn; _conversations = await Workspace.ListAsync();
+            await Open(_current.Id, checkMcp: false); _turn = turn; _conversations = await Workspace.ListAsync();
         }
         catch (OperationCanceledException) { _error = "Действие задачи отменено. Сохранённое состояние доступно после обновления."; }
         catch (Exception e) { _error = e.Message; }
@@ -305,6 +680,7 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     public async ValueTask DisposeAsync()
     {
         _request?.Cancel();
+        _mcpProbeRequest?.Cancel();
         if (_composerModule != null)
             try { await _composerModule.InvokeVoidAsync("detach", _composer); await _composerModule.DisposeAsync(); }
             catch (JSDisconnectedException) { }

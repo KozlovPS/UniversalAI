@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using UniversalAI.Data;
 using UniversalAI.Services;
 using UniversalAI.Services.Agents;
+using UniversalAI.Services.Mcp;
 using UniversalAI.Services.Providers;
 
 namespace UniversalAI.Configuration;
@@ -30,6 +31,12 @@ public static class ServiceRegistration
         services.AddScoped<IProviderResolver>(sp => sp.GetRequiredService<ProviderManager>());
         services.AddScoped<ContextCompressionService>();
         services.AddSingleton<AgentToolRegistry>();
+        services.AddSingleton(new FileSystemMcpServer(configuration["Mcp:Filesystem:Root"] ?? Path.Combine(paths.Root, "mcp", "filesystem"),
+            configuration["Mcp:Filesystem:ServerEntry"], configuration["Mcp:Filesystem:Node"]));
+        services.AddSingleton(new WeatherMcpServer(configuration["Mcp:Weather:ServerAssembly"], configuration["Mcp:Weather:Dotnet"]));
+        services.AddSingleton<IMcpServer>(sp => sp.GetRequiredService<FileSystemMcpServer>());
+        services.AddSingleton<IMcpServer>(sp => sp.GetRequiredService<WeatherMcpServer>());
+        services.AddSingleton<McpServerCatalog>();
         services.AddScoped<IAgent, ToolCallingAgent>();
         services.AddScoped<IAgent, DirectChatAgent>();
         services.AddScoped<TaskWorkflowAgent>();

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using UniversalAI.Services.Agents;
+using UniversalAI.Services.Mcp;
 
 namespace UniversalAI.Services;
 
@@ -24,6 +25,10 @@ public sealed class RemoteWorkspaceClient(HttpClient http) : IWorkspaceClient
     private Task<T> Post<T>(string path, object value, CancellationToken ct) => ReadResponse<T>(http.PostAsJsonAsync(path, value, Json, ct), ct);
     public async Task<IReadOnlyList<ProviderInfo>> ProvidersAsync(CancellationToken ct = default) => await Get<List<ProviderInfo>>("api/providers", ct);
     public async Task<IReadOnlyList<AgentInfo>> AgentsAsync(CancellationToken ct = default) => await Get<List<AgentInfo>>("api/agents", ct);
+    public async Task<IReadOnlyList<McpServerInfo>> McpServersAsync(CancellationToken ct = default) =>
+        await Get<List<McpServerInfo>>("api/mcp/servers", ct);
+    public Task<McpServerProbe> ProbeMcpServerAsync(string serverId, CancellationToken ct = default) =>
+        Get<McpServerProbe>($"api/mcp/servers/{Uri.EscapeDataString(serverId)}/probe", ct);
     public async Task<IReadOnlyList<string>> ModelsAsync(int id, CancellationToken ct = default) => await Get<List<string>>($"api/conversations/{id}/models", ct);
     public Task<TokenStatistics> TokensAsync(int id, CancellationToken ct = default) => Get<TokenStatistics>($"api/conversations/{id}/tokens", ct);
     public async Task<IReadOnlyList<ConversationInfo>> ListAsync(CancellationToken ct = default) => await Get<List<ConversationInfo>>("api/conversations", ct);

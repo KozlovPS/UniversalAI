@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using UniversalAI.Benchmarks.Reporting;
 using UniversalAI.Benchmarks.Runtime;
 using UniversalAI.Configuration;
 using UniversalAI.Web;
 using UniversalAI.Web.Components;
 
+var reportBenchmark = ReportBenchmarkHost.Load(ref args);
 var builder = WebApplication.CreateBuilder(args);
 // Build output resolves framework assets from the SDK/NuGet manifest, including
 // local Production runs. Published output has its own wwwroot and no runtime manifest.
@@ -22,6 +24,14 @@ builder.Services.AddUniversalAI(builder.Configuration).AddUniversalAIBenchmarks(
 builder.Services.AddSingleton<StorageLease>();
 builder.Services.AddSingleton<BenchmarkQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BenchmarkQueue>());
+builder.Services.AddSingleton<ReportStore>();
+builder.Services.AddSingleton<ReportsMcp>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton(new ReportTiming());
+builder.Services.AddSingleton<IReportRunSource, FileReportRunSource>();
+reportBenchmark?.Use(builder.Services);
+builder.Services.AddSingleton<ReportScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ReportScheduler>());
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddSingleton<WorkspaceAccess>();
 var protection = builder.Services.AddDataProtection().SetApplicationName("UniversalAI")

@@ -29,4 +29,8 @@ public class ChatRequest
     public string? ReasoningEffort { get; set; }
 
     public int? ReasoningBudgetTokens { get; set; }
+
+    // Optional trace of the provider's serialized request body, without HTTP headers.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Action<string>? ObserveHttpBody { get; set; }
 }

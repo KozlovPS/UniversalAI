@@ -10,6 +10,7 @@
     <Compile Remove="src\**\*.cs;tests\**\*.cs" />
     <ProjectReference Include="src\UniversalAI.Engine\UniversalAI.Engine.csproj" />
     <ProjectReference Include="src\UniversalAI.Benchmarks\UniversalAI.Benchmarks.csproj" />
+    <ProjectReference Include="src\UniversalAI.Web\UniversalAI.Web.csproj" ReferenceOutputAssembly="false" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.local.json" Condition="Exists('appsettings.local.json')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

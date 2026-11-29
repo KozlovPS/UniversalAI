@@ -1,5 +1,8 @@
 using UniversalAI.Benchmarks.Runtime;
+using UniversalAI.Benchmarks.Reporting;
 using UniversalAI.Services;
+using UniversalAI.Services.Orchestration;
+using UniversalAI.Services.Reports;
 
 namespace UniversalAI.Web;
 
@@ -14,6 +17,8 @@ public static class WorkspaceApi
         api.MapGet("/health", () => new { status = "ready", version = "1" });
         api.MapGet("/providers", (IWorkspaceClient workspace, CancellationToken ct) => workspace.ProvidersAsync(ct));
         api.MapGet("/agents", (IWorkspaceClient workspace, CancellationToken ct) => workspace.AgentsAsync(ct));
+        api.MapGet("/mcp/servers", (IWorkspaceClient workspace, CancellationToken ct) => workspace.McpServersAsync(ct));
+        api.MapGet("/mcp/servers/{id}/probe", (string id, IWorkspaceClient workspace, CancellationToken ct) => workspace.ProbeMcpServerAsync(id, ct));
         api.MapGet("/conversations", (IWorkspaceClient workspace, CancellationToken ct) => workspace.ListAsync(ct));
         api.MapPost("/conversations", (CreateConversationRequest request, IWorkspaceClient workspace, CancellationToken ct) => workspace.CreateAsync(request, ct));
         api.MapGet("/conversations/{id:int}", (int id, IWorkspaceClient workspace, CancellationToken ct) => workspace.GetAsync(id, ct));
@@ -28,6 +33,15 @@ public static class WorkspaceApi
         api.MapGet("/conversations/{id:int}/models", (int id, IWorkspaceClient workspace, CancellationToken ct) => workspace.ModelsAsync(id, ct));
         api.MapGet("/conversations/{id:int}/tokens", (int id, IWorkspaceClient workspace, CancellationToken ct) => workspace.TokensAsync(id, ct));
         api.MapGet("/benchmarks", (BenchmarkRegistry registry) => registry.List());
+        api.MapGet("/reports", (ReportScheduler scheduler, CancellationToken ct) => scheduler.GetViewAsync(ct));
+        api.MapGet("/reports/on-demand", (ManualReportStore store, CancellationToken ct) => store.ListAsync(ct));
+        api.MapGet("/reports/on-demand/{id:guid}", async (Guid id, ManualReportStore store, CancellationToken ct) =>
+            await store.GetAsync(id, ct) is { } report ? Results.Ok(report) : Results.NotFound());
+        api.MapPut("/reports/settings", async (ReportSettings settings, ReportScheduler scheduler, CancellationToken ct) =>
+        {
+            await scheduler.UpdateSettingsAsync(settings, ct);
+            return await scheduler.GetViewAsync(ct);
+        });
         api.MapGet("/runs", async (int? offset, int? limit, FileRunStore store, CancellationToken ct) =>
             (await store.ListAsync(ct)).Skip(Math.Max(0, offset ?? 0)).Take(Math.Clamp(limit ?? 100, 1, 500)));
         api.MapPost("/runs", async (SubmitRunRequest request, BenchmarkQueue queue, CancellationToken ct) =>
@@ -57,6 +71,9 @@ public static class WorkspaceApi
         }).RequireAuthorization();
         app.MapGet("/downloads/{id}/{name}", async (string id, string name, FileRunStore store, CancellationToken ct) =>
             Results.File(await SnapshotFile.OpenReadAsync(await store.ArtifactPathAsync(id, name, ct), ct), "application/octet-stream", name)).RequireAuthorization();
+        app.MapGet("/reports/exports/{name}", async (string name, McpExportStorage store, CancellationToken ct) =>
+            await store.OpenReadAsync(name, ct) is { } file ? Results.File(file, "application/json; charset=utf-8") : Results.NotFound())
+            .RequireAuthorization();
     }
 
     public static async Task<string> ReadLogTailAsync(string path, CancellationToken ct = default, bool full = false)

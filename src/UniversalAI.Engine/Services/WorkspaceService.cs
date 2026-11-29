@@ -2,13 +2,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using UniversalAI.Data;
 using UniversalAI.Services.Agents;
+using UniversalAI.Services.Mcp;
+using UniversalAI.Services.Orchestration;
 using UniversalAI.Services.Providers;
+using UniversalAI.Services.Reports;
 
 namespace UniversalAI.Services;
 
 /// <summary>Shared use cases. Each call owns a scope; one conversation executes sequentially.</summary>
 public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGate gate,
-    ProviderCatalog profiles) : IWorkspaceClient
+    ProviderCatalog profiles, McpServerCatalog mcpServers, McpOrchestrationWorkflow? orchestration = null) : IWorkspaceClient
 {
     private async Task<T> InScopeAsync<T>(Func<IServiceProvider, Task<T>> action)
     {
@@ -20,11 +23,12 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
     {
         var c = await service.GetConversationAsync(id) ?? throw new KeyNotFoundException("Диалог не найден.");
         var summary = await service.GetSummaryAsync(id);
+        var modules = ConversationModules.Resolve(c);
         return new(c.Id, c.Title, c.Model, c.AgentId, c.ProviderProfileId, c.MemoryStrategy,
             c.CompressionEnabled, c.ContextKeepLastMessages, c.ContextCompressionBatchSize,
             c.Temperature, c.MaxTokens, c.SystemPrompt, c.UpdatedAt, c.FactsJson, summary?.Content,
             c.TopP, c.FrequencyPenalty, c.PresencePenalty, c.Seed, c.ReasoningEffort, c.ReasoningBudgetTokens, c.WorkingMemoryJson, c.UserProfileJson,
-            Tasks.TaskStateMachine.Parse(c.TaskStateJson), c.InvariantStateJson, ConversationModules.Resolve(c), c.EvolvingMemoryJson);
+            Tasks.TaskStateMachine.Parse(c.TaskStateJson), c.InvariantStateJson, modules, c.EvolvingMemoryJson, modules.McpServerId);
     }
 
     public Task<IReadOnlyList<ProviderInfo>> ProvidersAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ProviderInfo>>(
@@ -34,6 +38,24 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
     public Task<IReadOnlyList<AgentInfo>> AgentsAsync(CancellationToken ct = default) => InScopeAsync(sp =>
         Task.FromResult<IReadOnlyList<AgentInfo>>(sp.GetRequiredService<AgentRegistry>().GetAvailableAgents()
             .Select(a => new AgentInfo(a.Id, a.DisplayName, a.Description)).ToList()));
+
+    public Task<IReadOnlyList<McpServerInfo>> McpServersAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<McpServerInfo>>(orchestration == null ? mcpServers.List() :
+            [.. mcpServers.List(), new(McpOrchestrationChatEvidence.ServerGroupId, McpOrchestrationChatEvidence.ServerGroupName)]);
+
+    public async Task<McpServerProbe> ProbeMcpServerAsync(string serverId, CancellationToken ct = default)
+    {
+        if (serverId == McpOrchestrationChatEvidence.ServerGroupId && orchestration != null)
+        {
+            var probes = (await orchestration.ProbeAsync(ct)).Select(connection => connection.Probe).ToArray();
+            bool connected = probes.Any(probe => probe.Connected);
+            return new(serverId, McpOrchestrationChatEvidence.ServerGroupName, connected,
+                connected ? null : "Ни один сервер группы не подключился.", []) { Servers = probes };
+        }
+        var server = mcpServers.Find(serverId) ?? throw new KeyNotFoundException("MCP-сервер не найден.");
+        await using var session = await server.OpenAsync(ct);
+        return session.Probe;
+    }
 
     public Task<IReadOnlyList<string>> ModelsAsync(int id, CancellationToken ct = default) => InScopeAsync(async sp =>
     {
@@ -118,9 +140,21 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
             }
             if (settings.MemoryStrategy != null) c.MemoryStrategy = settings.MemoryStrategy;
             await using var transaction = await sp.GetRequiredService<AppDbContext>().Database.BeginTransactionAsync(ct);
-            if (settings.Modules is { } modules)
+            if (settings.Modules != null || settings.McpServerId != null)
             {
                 var before = ConversationModules.Resolve(c);
+                var selectedMcp = settings.McpServerId switch
+                {
+                    null => before.McpServerId,
+                    "" => null,
+                    _ => settings.McpServerId
+                };
+                var modules = (settings.Modules ?? before) with
+                {
+                    McpServerId = selectedMcp,
+                    PendingManualReport = selectedMcp == before.McpServerId &&
+                        selectedMcp is ManualReportsMcpServer.Id or McpOrchestrationChatEvidence.ServerGroupId ? before.PendingManualReport : null
+                };
                 if (before.Invariants != modules.Invariants)
                 {
                     var invariants = Invariants.InvariantPolicy.Parse(c.InvariantStateJson);
@@ -129,6 +163,9 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
                     c.InvariantStateJson = System.Text.Json.JsonSerializer.Serialize(invariants);
                 }
                 c.ModulesJson = System.Text.Json.JsonSerializer.Serialize(modules);
+                if (!string.IsNullOrEmpty(settings.McpServerId) && settings.AgentId == null && c.AgentId == "direct" &&
+                    profiles.Get(c.ProviderProfileId ?? profiles.DefaultId).SupportsTools)
+                    c.AgentId = ToolCallingAgent.AgentId;
             }
             if (settings.WorkingMemoryJson != null) c.WorkingMemoryJson = settings.WorkingMemoryJson;
             if (settings.LongTermMemoryJson != null) c.FactsJson = settings.LongTermMemoryJson;
@@ -149,7 +186,7 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
         });
     }
 
-    private static void ValidateSettings(ConversationSettings s)
+    private void ValidateSettings(ConversationSettings s)
     {
         if (s.MemoryStrategy != null && s.MemoryStrategy is not ("Summary" or "SlidingWindow" or "StickyFacts" or "Layered"))
             throw new ArgumentException("Стратегия: Summary, SlidingWindow, StickyFacts или Layered.");
@@ -162,6 +199,9 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
         if (s.Model != null && string.IsNullOrWhiteSpace(s.Model)) throw new ArgumentException("Модель пустая.");
         if (s.SystemPrompt != null && string.IsNullOrWhiteSpace(s.SystemPrompt)) throw new ArgumentException("Промпт пустой.");
         if (s.Title != null && string.IsNullOrWhiteSpace(s.Title)) throw new ArgumentException("Название пустое.");
+        if (!string.IsNullOrEmpty(s.McpServerId) && mcpServers.Find(s.McpServerId) == null &&
+            (s.McpServerId != McpOrchestrationChatEvidence.ServerGroupId || orchestration == null))
+            throw new ArgumentException("Неизвестный MCP-сервер.");
     }
 
     public async Task ResetAsync(int id, CancellationToken ct = default)
@@ -176,7 +216,8 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
         using var lease = await gate.EnterAsync(id, ct);
         return await InScopeAsync(async sp =>
         {
-            var c = await sp.GetRequiredService<ConversationService>().GetConversationAsync(id)
+            var conversations = sp.GetRequiredService<ConversationService>();
+            var c = await conversations.GetConversationAsync(id)
                 ?? throw new KeyNotFoundException("Диалог не найден.");
             var modules = ConversationModules.Resolve(c);
             if (modules.Invariants || content.StartsWith("/invariant", StringComparison.Ordinal))
@@ -186,6 +227,14 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
             if (modules.Tasks || content.StartsWith("/task ", StringComparison.OrdinalIgnoreCase))
                 return await sp.GetRequiredService<TaskWorkflowAgent>().RunAsync(id, content, ct);
             string baseAgent = c.AgentId is "task" or "invariants" ? "direct" : c.AgentId;
+            if (baseAgent == ToolCallingAgent.AgentId && modules.McpServerId == ManualReportsMcpServer.Id &&
+                ManualReportCommand.Resolve(content, modules.PendingManualReport, ManualReportPeriod.Today()) is { } report)
+                return await ManualReportChatTurn.RunAsync(sp, conversations, c, modules, report, content,
+                    profiles.Get(c.ProviderProfileId ?? profiles.DefaultId).Name, ct);
+            if (modules.McpServerId == McpOrchestrationChatEvidence.ServerGroupId && orchestration != null &&
+                await McpOrchestrationChatTurn.TryRunAsync(sp, conversations, c, modules, orchestration, content,
+                    profiles.Get(c.ProviderProfileId ?? profiles.DefaultId).Name, ct) is { } handled)
+                return handled;
             return await sp.GetRequiredService<AgentRegistry>().Get(baseAgent).RunAsync(id, content, ct);
         });
     }

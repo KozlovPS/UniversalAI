@@ -6,7 +6,14 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Эксперименты — UniversalAI</PageTitle>
-<div class="eyebrow">ВОСПРОИЗВОДИМЫЕ СРАВНЕНИЯ</div><h1>Эксперименты</h1><p class="muted">Откройте эксперимент, изучите задание и сценарий, затем запустите отдельный прогон.</p>
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">ВОСПРОИЗВОДИМЫЕ СРАВНЕНИЯ</div>
+        <h1>Эксперименты</h1>
+        <p class="muted">Откройте эксперимент, изучите задание и сценарий, затем запустите отдельный прогон.</p>
+    </div>
+    <a class="button secondary" href="/experiments/reports">Отчёты</a>
+</div>
 @if (_error != null) { <p class="alert" role="alert">@_error</p> }
 <div class="experiment-layout">
 <section class="panel stack">

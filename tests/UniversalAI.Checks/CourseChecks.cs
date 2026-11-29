@@ -28,17 +28,19 @@ internal static class CourseChecks
         services.AddSingleton<IProviderFactory>(new Factory(fake));
         await using var sp = services.BuildServiceProvider();
         var registry = sp.GetRequiredService<BenchmarkRegistry>();
-        Check(registry.List().Select(d => d.Id).SequenceEqual(Enumerable.Range(1, 15).Select(n => "day" + n)),
-            "Каталог/API: ровно day1–day15 в числовом порядке (day9 перед day10)");
-        foreach (var definition in registry.List())
+        Check(registry.List().Select(d => d.Id).SequenceEqual(Enumerable.Range(1, 20).Select(n => "day" + n)),
+            "Каталог/API: ровно day1–day20 в числовом порядке (day9 перед day10)");
+        Check(CourseAssignments.Snapshot.Assignments.Select(a => a.Day).SequenceEqual(Enumerable.Range(1, 20)),
+            "Снимок DAYS.md хранит все 20 опубликованных заданий");
+        foreach (var assignment in CourseAssignments.Snapshot.Assignments)
         {
-            var assignment = CourseAssignments.Find(definition.Id)!;
-            var material = BenchmarkMaterialsCatalog.Create(definition);
-            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material.Assignment!))).ToLowerInvariant();
-            Check(material.Assignment == assignment.Text && hash == assignment.Sha256 && assignment.Text.StartsWith("День " + assignment.Day + ".") &&
-                assignment.Text.Contains("Результат:"), $"{definition.Id}: полный неизменённый исходник, SHA256 совпадает, результат задания сохранён");
+            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(assignment.Text))).ToLowerInvariant();
+            Check(hash == assignment.Sha256 && assignment.Text.StartsWith("День " + assignment.Day + ".") &&
+                assignment.Text.Contains("Результат:"), $"day{assignment.Day}: полный исходник, SHA256 совпадает, результат задания сохранён");
         }
-        Check(CourseAssignments.Find("day16") == null, "Дни без исходных условий не выдумываются");
+        Check(registry.List().All(d => BenchmarkMaterialsCatalog.Create(d).Assignment == CourseAssignments.Find(d.Id)!.Text),
+            "У всех исполняемых бенчмарков показывается полный текст источника");
+        Check(CourseAssignments.Find("day21") == null, "Дни без исходных условий не выдумываются");
         var sorted = new BenchmarkRegistry(new[] { "other", "day10", "day2", "day1", "day9" }.Select(id =>
             new DayBenchmark(new(id, id, "", true), (_, _) => Task.FromResult(0))));
         Check(sorted.List().Select(d => d.Id).SequenceEqual(["day1", "day2", "day9", "day10", "other"]), "Сортировка независима от порядка DI-регистрации");

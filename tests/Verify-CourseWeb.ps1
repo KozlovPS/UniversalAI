@@ -16,7 +16,11 @@ function Start-TestProcess([string]$assembly, [int]$listenPort, [bool]$web) {
     $start.Environment['ASPNETCORE_ENVIRONMENT'] = 'Production'
     $start.Environment['UNIVERSALAI_DATA_DIR'] = $checkRoot
     $start.Environment['UNIVERSALAI_SERVER_TOKEN'] = ''
+    $null = $start.Environment.Remove('PROXYAPI_API_KEY')
+    $null = $start.Environment.Remove('GIGACHAT_AUTH_KEY')
     $start.Environment['UNIVERSALAI_Providers__Default'] = 'ollama'
+    $start.Environment['UNIVERSALAI_Providers__Profiles__1__BaseUrl'] = "http://127.0.0.1:$FakePort/v1"
+    $start.Environment['UNIVERSALAI_Providers__Profiles__1__ApiKeyEnvironmentVariable'] = 'UNIVERSALAI_CHECKS_DISABLED_PROXY_KEY'
     $start.Environment['UNIVERSALAI_Providers__Profiles__2__BaseUrl'] = "http://127.0.0.1:$FakePort/v1"
     $start.Environment['UNIVERSALAI_Providers__Profiles__2__DefaultModel'] = 'fake-local'
     $start.Environment['UNIVERSALAI_Providers__Profiles__2__SupportsTools'] = 'true'
@@ -43,14 +47,14 @@ try {
     $children += Start-TestProcess (Join-Path $projectRoot 'tests/UniversalAI.Checks/bin/Debug/net10.0/UniversalAI.Checks.dll') $FakePort $false
     $children += Start-TestProcess $webAssembly $Port $true
     Wait-Ready
-    $expected = @(1..15 | ForEach-Object { "day$_" })
+    $expected = @(1..20 | ForEach-Object { "day$_" })
     $definitions = Api 'benchmarks'
     if (($definitions.id -join ',') -ne ($expected -join ',')) { throw 'API benchmarks are not ordered numerically.' }
     $catalog = Invoke-WebRequest "$baseUrl/experiments"
     $options = [regex]::Matches($catalog.Content, '<option value="(day\d+)"').Groups | Where-Object Name -eq 1 | ForEach-Object Value
     if (($options -join ',') -ne ($expected -join ',')) { throw 'HTML selector order differs from API.' }
     $before = @(Api 'runs').Count
-    foreach ($day in 1..15) {
+    foreach ($day in 1..20) {
         $page = Invoke-WebRequest "$baseUrl/experiments/day$day"
         $decoded = [Net.WebUtility]::HtmlDecode($page.Content)
         if (!$decoded.Contains("День $day.") -or !$decoded.Contains('Результат:') -or !$decoded.Contains('SHA256')) { throw "Missing full source preview day$day" }
@@ -74,23 +78,49 @@ try {
     if (($messages | ConvertTo-Json -Depth 25 -Compress) -ne ($restored | ConvertTo-Json -Depth 25 -Compress)) { throw 'Process restart changed saved messages/tool results.' }
     $continued = Send-Chat $conversation.id 'Какой код проекта я называл и какой результат calculate был до перезапуска? Инструменты повторно не вызывай. Верни код и число.'
     if (!$continued.response.content.Contains('МАЯК-731') -or !$continued.response.content.Contains('323') -or $continued.toolRounds -ne 0) { throw 'Continuation after actual process restart failed.' }
-    foreach ($day in @(1,2,6,7,8)) {
-        $run = Api 'runs' 'Post' @{ BenchmarkId = "day$day"; Settings = @{ ProviderId = 'ollama'; Model = 'fake-local'; ContextWindowTokens = 1024 } }
+    $benchmarkCases = @(
+        foreach ($day in @(1,2,6,7,8,19,20)) { @{ Day = $day; Model = 'fake-local'; StatusRequests = 1 } }
+        @{ Day = 20; Model = 'fake-status-sequential'; StatusRequests = 2 }
+        @{ Day = 20; Model = 'fake-status-reversed'; StatusRequests = 1 }
+    )
+    foreach ($case in $benchmarkCases) {
+        $day = $case.Day
+        $run = Api 'runs' 'Post' @{ BenchmarkId = "day$day"; Settings = @{ ProviderId = 'ollama'; Model = $case.Model; ContextWindowTokens = 1024 } }
         for ($attempt = 0; $attempt -lt 300; $attempt++) {
             $run = Api "runs/$($run.id)"
             if ($run.status -notin @('Queued','Running')) { break }
             Start-Sleep -Milliseconds 100
         }
         $report = Api "runs/$($run.id)/artifacts/report.json"
+        $observations = if ($day -in @(19,20)) { @($report.Stages | ForEach-Object Checks) } else { @($report.Observations) }
+        if ($day -eq 19 -and (($report.Stages.Id -join ',') -ne 'success,empty-source,source-error,summary-error,save-error' -or
+            $run.completedCalls -ne 10 -or $observations.Count -eq 0)) { throw "day19 did not exercise all five MCP cases with ten model requests." }
+        if ($day -eq 20) {
+            $statusStage = $report.Stages | Where-Object Id -eq 'same-name'
+            if (($report.Stages.Id -join ',') -ne 'full,same-name,export-offline,history-offline,cancel' -or
+                $run.completedCalls -ne (7 + $case.StatusRequests) -or $observations.Count -eq 0 -or
+                @($statusStage.CallNumbers).Count -ne $case.StatusRequests) {
+                throw "day20 did not exercise all five orchestration cases with $($case.Model)."
+            }
+            $statusSteps = @($statusStage.Steps)
+            $statusServers = @($statusSteps | ForEach-Object { $_.McpResult.StructuredContent.ServerId })
+            $proposalCounts = @($statusStage.Outcome.ModelCalls | ForEach-Object { @($_.ToolCalls).Count }) -join ','
+            $expectedProposalCounts = if ($case.StatusRequests -eq 1) { '2' } else { '1,1' }
+            if (($statusSteps.PublishedName -join ',') -ne 'history__get_status,summary__get_status' -or
+                ($statusSteps.Status -join ',') -ne 'Succeeded,Succeeded' -or
+                ($statusServers -join ',') -ne 'history,summary' -or $proposalCounts -ne $expectedProposalCounts) {
+                throw "day20 did not route both status calls to their own servers with $($case.Model)."
+            }
+        }
         if ($run.status -ne 'Completed' -or !$report.Completed) { throw "day$day did not finish: $($run.error)" }
-        if ($day -ne 2 -and @($report.Observations | Where-Object { !$_.Passed }).Count -gt 0) { throw "day$day checks failed." }
+        if ($day -ne 2 -and @($observations | Where-Object { !$_.Passed }).Count -gt 0) { throw "day$day checks failed." }
         $material = Api "runs/$($run.id)/artifacts/experiment-materials.json"
         if (!$material.Assignment.Contains("День $day.") -or !$material.Assignment.Contains('Результат:')) { throw 'Saved assignment is incomplete.' }
         $page = Invoke-WebRequest "$baseUrl/runs/$($run.id)"
         if ($page.StatusCode -ne 200) { throw 'Run page failed.' }
-        Write-Output "OK: day$day, RunId=$($run.id), calls=$($run.completedCalls), checks=$(@($report.Observations | Where-Object Passed).Count)/$($report.Observations.Count)"
+        Write-Output "OK: day$day, RunId=$($run.id), calls=$($run.completedCalls), checks=$(@($observations | Where-Object Passed).Count)/$($observations.Count)"
     }
-    Write-Output "OK: day1–day15 API/HTML numeric order; all full assignment previews; no preview calls; actual server process restart with tools; five new queue benchmarks."
+    Write-Output "OK: day1–day20 API/HTML numeric order; all full assignment previews; no preview calls; actual server process restart with tools; nine queue runs including sequential status proposals and batches in both orders."
     Write-Output "Artifacts: $checkRoot"
     if ($HoldForBrowser) {
         Write-Output "Browser: $baseUrl/experiments ; $baseUrl/runs/$($run.id)"

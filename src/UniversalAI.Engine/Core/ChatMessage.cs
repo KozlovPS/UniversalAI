@@ -1,5 +1,8 @@
 ﻿using System.Text.Json.Serialization;
 
+using UniversalAI.Services.Orchestration;
+using UniversalAI.Services.Reports;
+
 namespace UniversalAI.Core;
 
 public class ChatMessage
@@ -26,6 +29,18 @@ public class ChatMessage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FunctionsStateId { get; set; }
 
+    [JsonPropertyName("tool_execution")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ToolExecutionInfo? ToolExecution { get; set; }
+
+    [JsonPropertyName("manual_report")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ManualReportChatEvidence? ManualReport { get; set; }
+
+    [JsonPropertyName("mcp_orchestration")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public McpOrchestrationChatEvidence? McpOrchestration { get; set; }
+
     // Usage for the completed assistant turn. Stored in PayloadJson so the
     // console can show conversation-wide totals after the app is restarted.
     // Providers intentionally do not map these fields into API messages.
@@ -41,3 +56,7 @@ public class ChatMessage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? UsageCompletionTokens { get; set; }
 }
+
+/// <summary>Display metadata saved with the result. Providers send the actual tool message separately.</summary>
+public sealed record ToolExecutionInfo(string Arguments, string Source, string? ServerId, string? ServerName,
+    string? Path, bool IsError);

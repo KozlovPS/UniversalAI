@@ -1,0 +1,141 @@
+@using UniversalAI.Benchmarks
+@using UniversalAI.Services.Orchestration
+@using UniversalAI.Services.Reports
+
+<section class="composition-flow" aria-label="Маршруты MCP">
+    <header>
+        <h4>Маршрут MCP</h4>
+        @if (Stage.Checks.Count > 0)
+        {
+            <span>Проверки @Stage.Checks.Count(check => check.Passed) / @Stage.Checks.Count</span>
+        }
+    </header>
+    <p>@Stage.Expected</p>
+    @if (Stage.Connections.Count > 0)
+    {
+        <ul class="orchestration-connections" aria-label="Соединения MCP">
+            @foreach (var connection in Stage.Connections)
+            {
+                <li class="@(connection.Probe.Connected && connection.CloseError == null ? "" : "orchestration-unavailable")" @key="connection.Probe.ServerId">
+                    <strong>@connection.Probe.ServerName</strong>
+                    <span>@ConnectionStatus(connection)</span>
+                    @if (connection.OwnedProcessId is { } pid)
+                    {
+                        <small>PID @pid · @(connection.OwnedProcessExited == true ? "Процесс завершён" : "Процесс запущен")</small>
+                    }
+                    @if (connection.Probe.Error is { } reason)
+                    {
+                        <small>@reason</small>
+                    }
+                    @if (connection.CloseError is { } closeError)
+                    {
+                        <small>@closeError</small>
+                    }
+                </li>
+            }
+        </ul>
+        <details class="evidence-details">
+            <summary>Каталоги MCP и имена для модели</summary>
+            @if (Stage.Outcome?.Catalog is { Count: > 0 } catalog)
+            {
+                <ul class="reporting-mcp">
+                    @foreach (var tool in catalog)
+                    {
+                        <li><code>@tool.PublishedName</code> → @ServerName(tool.ServerId) · <code>@tool.OriginalName</code></li>
+                    }
+                </ul>
+            }
+            @foreach (var connection in Stage.Connections.Where(connection => connection.Probe.ListResponses.Count > 0))
+            {
+                <details class="evidence-details">
+                    <summary>Ответ tools/list · @connection.Probe.ServerName</summary>
+                    @foreach (var page in connection.Probe.ListResponses) { <pre class="report-preview">@Format(page)</pre> }
+                </details>
+            }
+        </details>
+    }
+    @if (Stage.Steps.Count > 0)
+    {
+        <ol class="composition-steps">
+            @foreach (var step in Stage.Steps)
+            {
+                <li class="reporting-event @(step.Status is ManualReportStepStatus.Failed or ManualReportStepStatus.Empty ? "reporting-event-error" : "")" @key="step.PublishedName">
+                    <header><h4>@step.Title</h4><span class="composition-status">@(CancelledBeforeCall ? "Отменён до вызова" : Status(step.Status))</span></header>
+                    <div class="orchestration-tool-route"><code>@step.PublishedName</code><span>→ @ServerName(step.ServerId) · <code>@step.OriginalName</code></span></div>
+                    <p>@(CancelledBeforeCall ? "Модель ответила. Ход отменён до вызова MCP, соединения закрыты." : step.Detail)</p>
+                    @if (step.Proposals.Count > 0)
+                    {
+                        <p class="composition-proposal">Модель предложила @string.Join(", ", step.Proposals.Select(proposal => proposal.Function.Name))</p>
+                    }
+                    @if (step.Arguments != null || step.McpResult != null)
+                    {
+                        <details class="evidence-details">
+                            <summary>Фактический вызов MCP</summary>
+                            @if (step.Arguments is { } arguments)
+                            {
+                                <h5>Аргументы</h5><pre class="report-preview">@Format(arguments)</pre>
+                            }
+                            @if (step.McpResult is { } response)
+                            {
+                                <h5>Ответ сервера</h5><pre class="report-preview">@Format(response)</pre>
+                            }
+                        </details>
+                    }
+                </li>
+            }
+        </ol>
+    }
+    else if (Stage.Status == Day20McpOrchestrationBenchmark.StageStatus.Running)
+    {
+        <p class="inspector-note">Проверяем подключения и условия сценария.</p>
+    }
+    @if (Stage.Outcome is { } result)
+    {
+        <div class="composition-answer">
+            <strong>Ответ пользователю</strong><p>@result.Answer</p>
+            @if (result.ExportFile != null && RunId != null)
+            {
+                <a class="screen-button" href="@($"/downloads/{RunId}/{Day20McpOrchestrationBenchmark.ExportArtifact}")">Скачать проверенный экспорт (JSON)</a>
+            }
+        </div>
+    }
+    @if (Stage.SavedOutcome is { } saved)
+    {
+        <div class="composition-answer">
+            <strong>По отдельной просьбе открыть сохранённую сводку</strong><p>@saved.Answer</p>
+        </div>
+    }
+    @if (Stage.Error != null)
+    {
+        <p class="evidence-notice" role="status">@Stage.Error</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Day20McpOrchestrationBenchmark.Stage Stage { get; set; } = null!;
+    [Parameter] public string? RunId { get; set; }
+
+    private bool CancelledBeforeCall => Stage.Id == "cancel" && Stage.Status == Day20McpOrchestrationBenchmark.StageStatus.Completed;
+
+    private string ServerName(string id) => Stage.Connections.FirstOrDefault(connection => connection.Probe.ServerId == id)?.Probe.ServerName ?? id;
+
+    private static string ConnectionStatus(McpOrchestrationConnection connection) => connection switch
+    {
+        { CloseError: not null } => "Ошибка закрытия",
+        { Probe.Connected: false } => "Недоступен",
+        { Closed: true } => "Подключение закрыто",
+        _ => "Подключён"
+    };
+
+    private static string Format(JsonElement json) => JsonSerializer.Serialize(json, FileRunStore.Json);
+
+    private static string Status(ManualReportStepStatus status) => status switch
+    {
+        ManualReportStepStatus.Succeeded => "Выполнен",
+        ManualReportStepStatus.Empty => "Пустая выборка",
+        ManualReportStepStatus.Failed => "Ошибка",
+        ManualReportStepStatus.Skipped => "Пропущен",
+        _ => "Ожидает выполнения"
+    };
+}
+

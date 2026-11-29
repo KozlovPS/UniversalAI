@@ -11,9 +11,15 @@ public sealed class BenchmarkExecutionContext
     public required string Directory { get; init; }
     public required ProviderProfileSnapshot Profile { get; init; }
     public required Func<IAIProvider> CreateProvider { get; init; }
+    public IReadOnlyList<BenchmarkHttpRequest> HttpRequests { get; init; } = [];
     public TextWriter Output { get; init; } = TextWriter.Null;
     public bool Interactive { get; init; }
     public CancellationToken CancellationToken { get; init; }
+}
+
+public sealed record BenchmarkHttpRequest(int Number, string Body)
+{
+    public const string ArtifactName = "http-requests.jsonl";
 }
 
 public sealed record ProviderProfileSnapshot(string Name, string BaseUrl, string ApiKeyEnvironmentVariable,

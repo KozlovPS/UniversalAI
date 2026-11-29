@@ -32,6 +32,32 @@ if (args.FirstOrDefault() == "--serve-fake")
         string last = body.RootElement.GetProperty("messages").EnumerateArray().Last().GetProperty("content").GetString() ?? "";
         var messages = body.RootElement.GetProperty("messages").EnumerateArray().Select(m => new ChatMessage
             { Role = m.GetProperty("role").GetString()!, Content = m.GetProperty("content").GetString() ?? "" }).ToList();
+        var advertisedTools = body.RootElement.TryGetProperty("tools", out var availableTools) && availableTools.ValueKind == JsonValueKind.Array
+            ? availableTools.EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString()).ToArray()
+            : [];
+        bool orchestration = advertisedTools.Any(name => name?.StartsWith("history__", StringComparison.Ordinal) == true);
+        if (orchestration || advertisedTools.Contains("summarize_runs"))
+        {
+            bool status = orchestration && messages.Any(message => message.Role == "user" &&
+                message.Content.Contains("Проверь состояние", StringComparison.OrdinalIgnoreCase));
+            string[] pipeline = orchestration
+                ? status
+                    ? ["history__get_status", "summary__get_status"]
+                    : new[] { "history__get_runs", "summary__summarize_runs", "export__write_file", "export__read_text_file" }
+                        .Where(advertisedTools.Contains).ToArray()
+                : ["get_runs", "summarize_runs", "save_report"];
+            int completed = messages.Count(message => message.Role == "tool");
+            if (completed >= pipeline.Length)
+                return Results.BadRequest(new { error = new { message = "Unexpected model call after completion." } });
+            string? model = body.RootElement.GetProperty("model").GetString();
+            int proposalCount = status && completed == 0 && model != "fake-status-sequential" ? 2 : 1;
+            var toolCalls = pipeline.Skip(completed).Take(proposalCount).Select((name, offset) =>
+                new { id = $"report-{completed + offset}", type = "function", function = new { name, arguments = "{}" } }).ToArray();
+            if (status && model == "fake-status-reversed") Array.Reverse(toolCalls);
+            var reply = new { role = "assistant", content = "", tool_calls = toolCalls };
+            return Results.Json(new { choices = new[] { new { message = reply, finish_reason = "tool_calls" } },
+                usage = new { prompt_tokens = 10, completion_tokens = 5, total_tokens = 15 } });
+        }
         bool foundationTools = body.RootElement.TryGetProperty("tools", out var toolDefs) && toolDefs.ValueKind == JsonValueKind.Array &&
             toolDefs.EnumerateArray().Any(t => t.GetProperty("function").GetProperty("name").GetString() == "calculate");
         if (foundationTools || last == FoundationBenchmarks.FormatQuestion || last.Contains("2 + 2") || last.Contains("2+2") || last.StartsWith("Шаг ") || last.StartsWith("x x x "))
@@ -248,6 +274,9 @@ await Day12Checks.RunAsync(root);
 await Day13Checks.RunAsync(root);
 await Day14Checks.RunAsync(root);
 await Day15Checks.RunAsync(root);
+await Day16Checks.RunAsync(root);
+await Day17Checks.RunAsync(root);
+await Day19ChatChecks.RunAsync(root);
 await CourseChecks.RunAsync(root);
 await ConversationModuleChecks.RunAsync(root);
 await SnapshotFileChecks.RunAsync(root);

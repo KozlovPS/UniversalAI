@@ -1,10 +1,48 @@
 @using UniversalAI.Core
 
+@if (Data.McpConnection(Step?.Id) is { } connection)
+{
+    <section class="inspector-section">
+        <div class="inspector-section-title"><span>MCP · @connection.Probe.ServerName</span><span>@connection.Phase</span></div>
+        @if (connection.Probe.Connected)
+        {
+            <p class="inspector-note">Подключён · @connection.Probe.ProtocolVersion · Инструментов @connection.Probe.Tools.Count</p>
+            <details class="evidence-details">
+                <summary>Ответ MCP tools/list</summary>
+                @foreach (var responsePage in connection.Probe.ListResponses)
+                {
+                    <pre class="report-preview">@responsePage.GetRawText()</pre>
+                }
+            </details>
+        }
+        else
+        {
+            <p class="evidence-notice" role="status">@connection.Probe.Error</p>
+        }
+    </section>
+}
 @if (Data.Presentation?.Stages.FirstOrDefault(s => s.Id == Step?.Id) is { } stage && (stage.Changes.Count > 0 || stage.Metrics.Count > 0))
 {
     <section class="inspector-section"><div class="inspector-section-title"><span>РЕЗУЛЬТАТЫ ЭТАПА</span><span>Сохранённые данные</span></div>
         @foreach (var metric in stage.Metrics) { <div class="stage-metric"><span>@metric.Label</span><strong>@metric.Value</strong>@if (metric.Note != null) { <small>@metric.Note</small> }</div> }
-        @foreach (var change in stage.Changes) { <div class="stage-change"><h4>@change.Label</h4><div><span>Было</span><p>@change.Before</p></div><div><span>Стало</span><p>@change.After</p></div></div> }
+        @foreach (var change in stage.Changes) { <div class="stage-change"><h4>@change.Label</h4><div><span>@(Data.HasMcpEvidence ? "Аргументы" : "Было")</span><p>@change.Before</p></div><div><span>@(Data.HasMcpEvidence ? "Результат" : "Стало")</span><p>@change.After</p></div></div> }
+    </section>
+}
+@if (Data.Weather?.Stages.FirstOrDefault(s => s.Id == Step?.Id) is { } weather &&
+     weather.Upstream.Count + weather.Reference.Count > 0)
+{
+    <section class="inspector-section" aria-label="HTTPS-запросы Open-Meteo">
+        <div class="inspector-section-title"><span>ОТВЕТЫ OPEN‑METEO</span><span>HTTPS</span></div>
+        @foreach (var (kind, evidence) in weather.Upstream.Select(item => ("Вызов MCP", item))
+            .Concat(weather.Reference.Select(item => ("Прямой эталон", item))))
+        {
+            var endpoint = Uri.TryCreate(evidence.Uri, UriKind.Absolute, out var uri) ? uri.AbsolutePath : evidence.Uri;
+            <details class="evidence-details">
+                <summary>@kind · @endpoint · @(evidence.StatusCode is { } code ? $"HTTP {code}" : "Нет ответа")</summary>
+                <p class="inspector-note"><code>@evidence.Uri</code></p>
+                <pre class="report-preview">@(evidence.Body ?? evidence.Error)</pre>
+            </details>
+        }
     </section>
 }
 @if (Snapshot is { } snapshot)

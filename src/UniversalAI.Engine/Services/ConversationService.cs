@@ -183,6 +183,9 @@ public class ConversationService : IContextMemoryStore
         _db.ChatMessages.RemoveRange(messages);
         var summary = await GetSummaryAsync(conversationId, ct);
         if (summary != null) _db.ContextSummaries.Remove(summary);
+        var conversation = await _db.Conversations.FindAsync([conversationId], ct);
+        if (conversation != null)
+            ConversationModules.ClearPendingManualReport(conversation);
         await _db.SaveChangesAsync(ct);
     }
 
@@ -222,6 +225,7 @@ public class ConversationService : IContextMemoryStore
         conversation.ProfileUsageComplete = true;
         conversation.FactsPromptTokens = conversation.FactsCompletionTokens = 0;
         conversation.FactsUsageComplete = true;
+        ConversationModules.ClearPendingManualReport(conversation);
         conversation.Title = "Новый диалог";
         conversation.UpdatedAt = DateTime.UtcNow;
 

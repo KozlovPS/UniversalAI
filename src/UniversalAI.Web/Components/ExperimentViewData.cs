@@ -2,6 +2,7 @@ using System.Text.Json;
 using UniversalAI.Benchmarks;
 using UniversalAI.Benchmarks.Runtime;
 using UniversalAI.Core;
+using UniversalAI.Services.Reports;
 
 namespace UniversalAI.Web.Components;
 
@@ -9,7 +10,11 @@ namespace UniversalAI.Web.Components;
 public sealed class ExperimentViewData
 {
     public sealed record Call(int Number, string Step, string Kind, ChatRequest Request,
-        ChatResult? Response, string? Error, double? Seconds, string? Expected = null, bool? Passed = null);
+        ChatResult? Response, string? Error, double? Seconds, string? Expected = null, bool? Passed = null)
+    {
+        public string? HttpRequestBody { get; init; }
+        public IReadOnlyList<ChatFunctionDefinition> HttpTools { get; init; } = [];
+    }
     public sealed record Step(string Id, string Title, string Description);
     public List<Call> Calls { get; } = [];
     public List<Step> Steps { get; } = [];
@@ -20,9 +25,45 @@ public sealed class ExperimentViewData
     public Day14InvariantsBenchmark.Report? Invariants { get; private set; }
     public Day15MemoryUpdatesBenchmark.Report? MemoryUpdates { get; private set; }
     public FoundationBenchmarks.Report? Foundation { get; private set; }
+    public Day16McpBenchmark.Report? Mcp { get; private set; }
+    public Day17WeatherBenchmark.Report? Weather { get; private set; }
+    public Day18ReportBenchmark.Report? Scheduling { get; private set; }
+    public Day19McpCompositionBenchmark.Report? Composition { get; private set; }
+    public Day20McpOrchestrationBenchmark.Report? Orchestration { get; private set; }
+    public bool HasGuidedMcpFlow => Composition != null || Orchestration != null;
+    public bool HasMcpEvidence => Mcp != null || Weather != null || HasGuidedMcpFlow;
     public ExperimentPresentation? Presentation { get; private set; }
     public List<string> Notices { get; } = [];
     private static readonly JsonSerializerOptions Json = new(FileRunStore.Json);
+
+    public (string StageId, string Title, string Reason)? FailedOrchestrationStage()
+    {
+        var stage = Orchestration?.Stages.FirstOrDefault(stage => stage.Status == Day20McpOrchestrationBenchmark.StageStatus.Failed);
+        if (stage == null) return null;
+
+        var step = stage.Steps.FirstOrDefault(step => step.Status == ManualReportStepStatus.Failed);
+        string reason = stage.Error ?? step?.Detail ?? stage.Checks.FirstOrDefault(check => !check.Passed)?.Name
+            ?? "Подробности сохранены в журнале этапа.";
+        if (step?.Proposals.Count > 1)
+            reason += $" Модель предложила {string.Join(", ", step.Proposals.Select(proposal => proposal.Function.Name))}.";
+        return (stage.Id, stage.Title, reason);
+    }
+
+    public (string Phase, UniversalAI.Services.Mcp.McpServerProbe Probe)? McpConnection(string? stepId)
+    {
+        if (Mcp is { } files &&
+            files.Connections.ElementAtOrDefault(Array.FindIndex(files.Stages, stage => stage.Id == stepId)) is { } fileConnection)
+            return (fileConnection.Phase, fileConnection.Probe);
+        if (Weather is { } weather && weather.Stages.Any(stage => stage.Id == stepId))
+        {
+            var connection = weather.Connections.ElementAtOrDefault(Array.FindIndex(weather.Stages, stage => stage.Id == stepId))
+                ?? weather.Connections.FirstOrDefault();
+            if (connection != null) return (connection.Phase, connection.Probe);
+        }
+        if (Composition?.Stages.FirstOrDefault(stage => stage.Id == stepId)?.Outcome?.Probe is { } probe)
+            return ("Обнаружение инструментов", probe);
+        return null;
+    }
 
     public static string LayerStageName(string stage) => stage switch
     {
@@ -72,6 +113,16 @@ public sealed class ExperimentViewData
             view.MemoryUpdates = await Read<Day15MemoryUpdatesBenchmark.Report>("report.json");
         if (run.BenchmarkId is "day1" or "day2" or "day6" or "day7" or "day8")
             view.Foundation = await Read<FoundationBenchmarks.Report>("report.json");
+        if (run.BenchmarkId == "day16")
+            view.Mcp = await Read<Day16McpBenchmark.Report>("report.json");
+        if (run.BenchmarkId == "day17")
+            view.Weather = await Read<Day17WeatherBenchmark.Report>("report.json");
+        if (run.BenchmarkId == "day18")
+            view.Scheduling = await Read<Day18ReportBenchmark.Report>("report.json");
+        if (run.BenchmarkId == "day19")
+            view.Composition = await Read<Day19McpCompositionBenchmark.Report>("report.json");
+        if (run.BenchmarkId == "day20")
+            view.Orchestration = await Read<Day20McpOrchestrationBenchmark.Report>("report.json");
 
         if (run.BenchmarkId == "day10")
         {
@@ -103,6 +154,8 @@ public sealed class ExperimentViewData
         {
             var requests = await Lines<ApiRequest>("api-requests.jsonl");
             var responses = (await Lines<ApiResponse>("api-calls.jsonl")).ToDictionary(c => c.Number);
+            var httpRequests = (await Lines<BenchmarkHttpRequest>(BenchmarkHttpRequest.ArtifactName))
+                .ToDictionary(c => c.Number);
             foreach (var request in requests)
             {
                 responses.TryGetValue(request.Number, out var response);
@@ -112,6 +165,8 @@ public sealed class ExperimentViewData
                 var invariant = view.Invariants?.Observations.Where(o => o.Turn.Request != null).ElementAtOrDefault(request.Number - 1);
                 var memoryUpdate = view.MemoryUpdates?.Observations.FirstOrDefault(o => o.CallNumber == request.Number);
                 var foundation = view.Foundation?.Observations.FirstOrDefault(o => o.CallNumbers.Contains(request.Number));
+                var mcpStage = view.Mcp?.Stages.FirstOrDefault(s => s.CallNumbers.LastOrDefault() == request.Number && s.Checks.Count > 0);
+                var weatherStage = view.Weather?.Stages.FirstOrDefault(s => s.CallNumbers.LastOrDefault() == request.Number && s.Checks.Count > 0);
                 // Day-11 has exactly six independent probes per saved stage; no memory API calls.
                 var stage = run.BenchmarkId == "day11"
                     ? view.Layers?.Snapshots.ElementAtOrDefault((request.Number - 1) / 6)?.Stage ?? "execution"
@@ -119,11 +174,18 @@ public sealed class ExperimentViewData
                 if (view.Steps.All(s => s.Id != stage)) view.Steps.Add(new(stage,
                     stage == "execution" ? "Выполнение эксперимента" : LayerStageName(stage),
                     run.BenchmarkId == "day11" ? "Шесть независимых проверок" : "Записанные обращения к модели"));
-                view.Calls.Add(new(request.Number, stage, request.Kind, request.Request, response?.Response,
+                var call = new Call(request.Number, stage, request.Kind, request.Request, response?.Response,
                     response?.Error, response?.Milliseconds / 1000.0, observation?.Expected ?? (preference == null ? null :
                         $"Объём: {preference.ExpectedProfile.Length}; код: {preference.ExpectedProfile.Code}; тон: {preference.ExpectedProfile.Tone}") ??
-                        (task == null ? null : $"Разрешено={task.ExpectedAllowed}; этап={task.ExpectedStage}; пауза={task.ExpectedPaused}") ?? invariant?.Expected ?? memoryUpdate?.Expected ?? foundation?.Expected,
-                        observation?.Passed ?? preference?.Assessment.Passed ?? task?.Passed ?? invariant?.Passed ?? memoryUpdate?.Passed ?? foundation?.Passed));
+                        (task == null ? null : $"Разрешено={task.ExpectedAllowed}; этап={task.ExpectedStage}; пауза={task.ExpectedPaused}") ?? invariant?.Expected ?? memoryUpdate?.Expected ?? foundation?.Expected ?? mcpStage?.Expected ?? weatherStage?.Expected,
+                        observation?.Passed ?? preference?.Assessment.Passed ?? task?.Passed ?? invariant?.Passed ?? memoryUpdate?.Passed ?? foundation?.Passed ?? mcpStage?.Checks.All(check => check.Passed) ?? weatherStage?.Checks.All(check => check.Passed));
+                if (httpRequests.TryGetValue(request.Number, out var httpRequest))
+                {
+                    call = call with { HttpRequestBody = httpRequest.Body };
+                    try { call = call with { HttpTools = ReadHttpTools(httpRequest.Body) }; }
+                    catch (JsonException) { view.Notices.Add($"Запрос #{request.Number}: не удалось прочитать схемы инструментов из HTTP-тела."); }
+                }
+                view.Calls.Add(call);
             }
             if (view.Layers != null)
                 foreach (var snapshot in view.Layers.Snapshots)
@@ -153,6 +215,26 @@ public sealed class ExperimentViewData
             }
         }
         return view;
+    }
+
+    private static IReadOnlyList<ChatFunctionDefinition> ReadHttpTools(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array)
+        {
+            return tools.EnumerateArray()
+                .Where(tool => tool.ValueKind == JsonValueKind.Object && tool.TryGetProperty("function", out _))
+                .Select(tool => tool.GetProperty("function").Deserialize<ChatFunctionDefinition>())
+                .OfType<ChatFunctionDefinition>().ToList();
+        }
+        if (root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty("functions", out var functions) && functions.ValueKind == JsonValueKind.Array)
+        {
+            return functions.Deserialize<List<ChatFunctionDefinition>>() ?? [];
+        }
+        return [];
     }
 
     private sealed record ApiRequest(int Number, string Kind, ChatRequest Request);

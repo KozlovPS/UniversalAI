@@ -2,10 +2,12 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using UniversalAI.Benchmarks.Reporting;
 using UniversalAI.Configuration;
 using UniversalAI.Core;
 using UniversalAI.Core.Capabilities;
 using UniversalAI.Providers;
+using UniversalAI.Services.Orchestration;
 using UniversalAI.Services.Providers;
 
 namespace UniversalAI.Benchmarks.Runtime;
@@ -17,22 +19,26 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
         ProviderProfile? profileOverride = null)
     {
         var benchmark = registry.Get(benchmarkId);
-        var profile = profileOverride ?? profiles.Get(settings.ProviderId);
+        bool scheduling = benchmark.Definition.Id == "day18";
+        var profile = scheduling
+            ? new ProviderProfile { Id = "mcp", Name = "MCP", Type = "Local", RequireApiKey = false }
+            : profileOverride ?? profiles.Get(settings.ProviderId);
         if (settings.Keep < 2 || settings.Batch < 1) throw new ArgumentException("keep >= 2, batch >= 1.");
-        if (profile.Type != "OpenAICompatible") throw new ArgumentException("Эти бенчмарки используют протокол OpenAI-compatible.");
+        if (!scheduling && profile.Type != "OpenAICompatible") throw new ArgumentException("Эти бенчмарки используют протокол OpenAI-compatible.");
         if (benchmarkId == "day5" && profile.Id != "proxyapi")
             throw new ArgumentException("Day-5 сравнивает зафиксированные облачные модели. Для локальной модели используйте другой эксперимент.");
         if (benchmarkId == "day3" && profile.ModelCapabilities?.SupportsReasoningEffort == false)
             throw new ArgumentException("Day-3 требует модель с поддержкой reasoning_effort.");
         // Freeze the endpoint and settings now, not when the queue eventually executes.
         var frozenProfile = JsonSerializer.Deserialize<ProviderProfile>(JsonSerializer.Serialize(profile))!;
-        string model = settings.Model ?? (benchmarkId is "day2" or "day4" or "day8" or "day9" or "day10" && profile.Id == "proxyapi"
+        string model = scheduling ? Day18ReportBenchmark.NoModel : settings.Model ?? (benchmarkId is "day2" or "day4" or "day8" or "day9" or "day10" && profile.Id == "proxyapi"
             ? "openai/gpt-4o-mini" : profile.DefaultModel);
         if (string.IsNullOrWhiteSpace(model)) throw new ArgumentException("Укажите модель.");
         var run = new BenchmarkRun
         {
             Id = Guid.NewGuid().ToString("N"), BenchmarkId = benchmark.Definition.Id,
-            Settings = settings with { Model = model }, Provider = frozenProfile, Model = model,
+            Settings = scheduling ? settings with { Model = null, ProviderId = profile.Id } : settings with { Model = model },
+            Provider = frozenProfile, Model = model,
             ScenarioVersion = benchmark.Definition.ScenarioVersion, ScorerVersion = benchmark.Definition.ScorerVersion
         };
         await store.SaveAsync(run, ct);
@@ -59,15 +65,18 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
             await SnapshotFile.WriteAllTextAsync(Path.Combine(store.GetDirectory(run.Id), "pricing.json"),
                 JsonSerializer.Serialize(PricingCatalog.Default, FileRunStore.Json), ct);
             writer.WriteLine($"ИСХОДНОЕ ЗАДАНИЕ БЕЗ СОКРАЩЕНИЙ\n{materials.AssignmentSource}\n{materials.Assignment}\nКОНЕЦ ИСХОДНОГО ЗАДАНИЯ\n");
-            var recorder = new RecordingProvider(providers.Create(run.Provider), directory, ct, async () =>
+            bool scheduling = run.BenchmarkId == "day18";
+            if (scheduling) await saveMaterials.Value;
+            var recorder = scheduling ? null : new RecordingProvider(providers.Create(run.Provider), directory, ct, async () =>
             {
                 run = run with { CompletedCalls = run.CompletedCalls + 1 };
                 await store.SaveAsync(run, CancellationToken.None);
-            }, () => saveMaterials.Value);
+            }, () => saveMaterials.Value, run.BenchmarkId is "day16" or "day17" or "day19" or "day20");
             int code = await registry.Get(run.BenchmarkId).ExecuteAsync(run.Settings, new BenchmarkExecutionContext
             {
                 Directory = directory, Profile = new(run.Provider.Name, run.Provider.BaseUrl, run.Provider.ApiKeyEnvironmentVariable ?? "", run.Provider.ModelCapabilities),
-                CreateProvider = () => recorder, Output = writer, Interactive = interactive, CancellationToken = ct
+                CreateProvider = () => recorder ?? throw new InvalidOperationException("Этот эксперимент выполняется без модели."),
+                Output = writer, Interactive = interactive, CancellationToken = ct, HttpRequests = recorder?.HttpRequests ?? []
             });
             ct.ThrowIfCancellationRequested();
             run = run with { Status = code == 0 ? RunStatus.Completed : RunStatus.Failed, ExitCode = code,
@@ -100,9 +109,11 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
     }
 
     private sealed class RecordingProvider(IAIProvider inner, string directory, CancellationToken runToken,
-        Func<Task> progress, Func<Task> saveMaterials) : IAIProvider
+        Func<Task> progress, Func<Task> saveMaterials, bool captureHttpBody) : IAIProvider
     {
         private int _number;
+        private readonly List<BenchmarkHttpRequest> _httpRequests = [];
+        public IReadOnlyList<BenchmarkHttpRequest> HttpRequests => _httpRequests;
         public string Name => inner.Name;
         public ProviderCapabilities Capabilities => inner.Capabilities;
         public async Task<ChatResult> SendMessageAsync(ChatRequest request, CancellationToken cancellationToken = default)
@@ -120,10 +131,24 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
             await File.AppendAllTextAsync(Path.Combine(directory, "api-requests.jsonl"),
                 JsonSerializer.Serialize(new { number, kind, request }) + "\n", linked.Token);
             ChatResult? response = null; string? error = null;
+            string? httpBody = null;
+            var previousObserver = request.ObserveHttpBody;
+            if (captureHttpBody)
+            {
+                request.ObserveHttpBody = body => { httpBody = body; previousObserver?.Invoke(body); };
+            }
             try { response = await inner.SendMessageAsync(request, linked.Token); return response; }
             catch (Exception e) { error = e.Message; throw; }
             finally
             {
+                request.ObserveHttpBody = previousObserver;
+                if (httpBody != null)
+                {
+                    var recorded = new BenchmarkHttpRequest(number, httpBody);
+                    await File.AppendAllTextAsync(Path.Combine(directory, BenchmarkHttpRequest.ArtifactName),
+                        JsonSerializer.Serialize(recorded) + "\n");
+                    _httpRequests.Add(recorded);
+                }
                 await File.AppendAllTextAsync(Path.Combine(directory, "api-calls.jsonl"),
                     JsonSerializer.Serialize(new { number, kind, model = request.Model, response, error, milliseconds = clock.ElapsedMilliseconds }) + "\n");
                 await progress();
@@ -163,9 +188,20 @@ public static class BenchmarkRegistration
         services.AddSingleton<IBenchmark>(new DayBenchmark(new("day13", "Состояние задачи", "Конечный автомат, утверждение плана, паузы, продолжение и запреты переходов", true,
             ScenarioVersion: Day13TaskStateBenchmark.ScenarioVersion, ScorerVersion: Day13TaskStateBenchmark.ScorerVersion), Day13TaskStateBenchmark.ExecuteAsync));
         services.AddSingleton<IBenchmark>(new DayBenchmark(new("day12", "Персонализация", "Три противоположных профиля, пополнение из диалога и устойчивость на 10 вопросах", true, ScenarioVersion: Day12PersonalizationBenchmark.ScenarioVersion, ScorerVersion: Day12PersonalizationBenchmark.ScorerVersion), Day12PersonalizationBenchmark.ExecuteAsync));
+        services.AddSingleton<IBenchmark, Day16McpBenchmark>();
+        services.AddHttpClient(Day17WeatherBenchmark.OracleClient, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(25);
+        });
+        services.AddSingleton<IBenchmark, Day17WeatherBenchmark>();
+        services.AddSingleton<IBenchmark, Day18ReportBenchmark>();
+        services.AddSingleton<IBenchmark, Day19McpCompositionBenchmark>();
+        services.AddSingleton<IBenchmark, Day20McpOrchestrationBenchmark>();
         services.AddSingleton<FileRunStore>();
         services.AddSingleton<BenchmarkRunner>();
         services.AddSingleton<RunMetricsReader>();
+        services.AddOnDemandReports();
+        services.AddMcpOrchestrationServers();
         return services;
     }
 }

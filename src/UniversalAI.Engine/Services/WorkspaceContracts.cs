@@ -1,5 +1,6 @@
 using UniversalAI.Core;
 using UniversalAI.Services.Agents;
+using UniversalAI.Services.Mcp;
 
 namespace UniversalAI.Services;
 
@@ -10,7 +11,7 @@ public sealed record ConversationInfo(int Id, string Title, string Model, string
     double? FrequencyPenalty = null, double? PresencePenalty = null, int? Seed = null,
     string? ReasoningEffort = null, int? ReasoningBudgetTokens = null, string WorkingMemoryJson = "{}",
     string UserProfileJson = "{}", Tasks.TaskWorkflowState? TaskState = null, string InvariantStateJson = "{}",
-    ConversationModules? Modules = null, string EvolvingMemoryJson = "{}");
+    ConversationModules? Modules = null, string EvolvingMemoryJson = "{}", string? McpServerId = null);
 public sealed record CreateConversationRequest(string? Title = null, string? ProviderId = null,
     string? Model = null, string AgentId = "direct");
 public sealed record ConversationSettings(string? Model = null, string? AgentId = null,
@@ -21,7 +22,8 @@ public sealed record ConversationSettings(string? Model = null, string? AgentId 
     string? ReasoningEffort = null, int? ReasoningBudgetTokens = null,
     bool ClearReasoning = false, bool ResetGeneration = false,
     string? WorkingMemoryJson = null, string? LongTermMemoryJson = null, bool ClearShortTerm = false,
-    string? UserProfileJson = null, bool ClearMaxTokens = false, ConversationModules? Modules = null);
+    string? UserProfileJson = null, bool ClearMaxTokens = false, ConversationModules? Modules = null,
+    string? McpServerId = null);
 public sealed record SendMessageRequest(string Content);
 public sealed record MessagePage(IReadOnlyList<ChatMessage> Items, int Total, int Offset);
 public sealed record AgentInfo(string Id, string Name, string Description);
@@ -34,6 +36,8 @@ public interface IWorkspaceClient
 {
     Task<IReadOnlyList<ProviderInfo>> ProvidersAsync(CancellationToken ct = default);
     Task<IReadOnlyList<AgentInfo>> AgentsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<McpServerInfo>> McpServersAsync(CancellationToken ct = default);
+    Task<McpServerProbe> ProbeMcpServerAsync(string serverId, CancellationToken ct = default);
     Task<IReadOnlyList<string>> ModelsAsync(int id, CancellationToken ct = default);
     Task<TokenStatistics> TokensAsync(int id, CancellationToken ct = default);
     Task<IReadOnlyList<ConversationInfo>> ListAsync(CancellationToken ct = default);

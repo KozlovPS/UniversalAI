@@ -1,0 +1,79 @@
+@page "/experiments/reports/on-demand/{Id:guid}"
+@using UniversalAI.Benchmarks.Reporting
+@using UniversalAI.Services.Reports
+@inject ManualReportStore Store
+
+<PageTitle>Сводка по запросу — UniversalAI</PageTitle>
+<a class="back-link" href="/experiments/reports">← Отчёты</a>
+
+@if (_report is { } report)
+{
+    var summary = report.Summary;
+    <div class="page-heading">
+        <div>
+            <h1>Сводка по запросу</h1>
+            <p class="muted">Период @summary.Period · Создана @DisplayTime(report.CreatedAt) МСК</p>
+        </div>
+    </div>
+    <section class="panel" aria-labelledby="report-totals-heading">
+        <h2 id="report-totals-heading">Итоги</h2>
+        <dl class="reporting-metrics">
+            <div><dt>Завершённые</dt><dd>@summary.Completed</dd></div>
+            <div><dt>С ошибкой</dt><dd>@summary.Failed</dd></div>
+            <div><dt>Отменённые</dt><dd>@summary.Cancelled</dd></div>
+            <div><dt>Прерванные</dt><dd>@summary.Interrupted</dd></div>
+            <div><dt>Обращения к модели</dt><dd>@summary.Calls</dd></div>
+            <div><dt>Ошибки обращений</dt><dd>@summary.Errors</dd></div>
+        </dl>
+    </section>
+    <section class="panel" aria-labelledby="report-runs-heading">
+        <h2 id="report-runs-heading">Прогоны · @summary.Runs.Count</h2>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Прогон</th><th scope="col">Модель</th><th scope="col">Завершение (МСК)</th><th scope="col">Статус</th><th scope="col">Обращения</th><th scope="col">Ошибки</th></tr></thead>
+                <tbody>
+                    @foreach (var run in summary.Runs)
+                    {
+                        <tr @key="run.RunId">
+                            <td><a href="@($"/runs/{Uri.EscapeDataString(run.RunId)}")" title="@run.RunId">@run.BenchmarkId.ToUpperInvariant() · @run.RunId[..Math.Min(8, run.RunId.Length)]</a></td>
+                            <td>@run.Model</td>
+                            <td>@DisplayTime(run.FinishedAt)</td>
+                            <td>@(Enum.TryParse<RunStatus>(run.Status, out var status) ? RunLabels.Status(status) : run.Status)</td>
+                            <td>@run.Calls</td><td>@run.Errors</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+else if (_loaded)
+{
+    <section class="panel">
+        <h1>@(_error == null ? "Сводка не найдена" : "Не удалось открыть сводку")</h1>
+        @if (_error != null) { <p class="alert" role="alert">@_error</p> }
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private SavedManualReport? _report;
+    private string? _error;
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _report = null;
+        _error = null;
+        _loaded = false;
+        try { _report = await Store.GetAsync(Id); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _error = error.Message;
+        }
+        finally { _loaded = true; }
+    }
+
+    private static string DisplayTime(DateTimeOffset time) => ReportPeriods.ToMoscow(time).ToString("dd.MM.yyyy HH:mm:ss");
+}

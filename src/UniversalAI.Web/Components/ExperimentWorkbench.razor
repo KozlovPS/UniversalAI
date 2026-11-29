@@ -1,14 +1,15 @@
 @using Microsoft.JSInterop
+@using UniversalAI.Benchmarks
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<div class="workbench @(Playback.ShowingAll ? "showing-all" : "is-replaying")">
+<div class="workbench @(Playback.ShowingAll ? "showing-all" : "is-replaying") @(Data.HasMcpEvidence ? "has-mcp-evidence" : "") @(Data.HasGuidedMcpFlow ? "composition-workbench" : "")">
     <div class="stage-strip" aria-label="Этапы эксперимента">
         <button class="stage-follow" @onclick="FollowStage">@(Active ? "● Текущий этап" : "↗ Последний этап")</button>
         @foreach (var stage in Data.Steps)
         {
             <button class="stage-chip @(CurrentStep?.Id == stage.Id ? "selected" : "")" aria-pressed="@(CurrentStep?.Id == stage.Id)" @onclick="() => SelectStep(stage.Id)">
-                <span class="stage-index">@(Data.Steps.IndexOf(stage) + 1)</span><span><strong>@stage.Title</strong><small>@stage.Description</small></span>
+                <span class="stage-index">@(Data.Steps.IndexOf(stage) + 1)</span><span><strong>@stage.Title</strong><small>@StageLabel(stage)</small></span>
                 <span class="stage-count" title="Сохранённые ответы этапа">@Data.Calls.Count(c => c.Step == stage.Id && c.Response != null)</span>
             </button>
         }
@@ -29,12 +30,20 @@
     <div class="workbench-columns @(_mobileInspector ? "show-inspector" : "")">
         <section class="dialogue-pane" aria-label="Диалог эксперимента">
             <header class="pane-heading"><div><span class="pane-icon">◌</span><strong>Диалог</strong><span class="pane-counter">@RevealedCalls.Count(c => c.Kind != "memory") / @StepCalls.Count(c => c.Kind != "memory")</span></div><button class="screen-button mobile-inspect" @onclick="() => _mobileInspector = true">Контекст и события →</button><span class="pane-caption">Вопрос → ответ → проверка</span></header>
-            <div class="conversation-stream" @ref="_stream" tabindex="0" aria-label="Вопросы и ответы этапа">
+            <div class="conversation-stream" @key="(Data.HasGuidedMcpFlow && Playback.ShowingAll ? CurrentStep?.Id : null)" @ref="_stream" tabindex="0" aria-label="Вопросы и ответы этапа">
+                @if (OrchestrationStage is { } orchestration && ShowStageEvidence)
+                {
+                    <McpOrchestrationFlow Stage="orchestration" RunId="RunId" />
+                }
+                @if (CompositionStage is { } composition && ShowStageEvidence)
+                {
+                    <McpCompositionFlow Stage="composition" RunId="RunId" />
+                }
                 @if (!Playback.ShowingAll && Playback.Phase == ExperimentPlayback.Reveal.Stage && string.IsNullOrWhiteSpace(Search))
                 {
                     <div class="stage-arrival reveal-enter" @key="CurrentStep?.Id"><span class="stage-arrival-number">@(CurrentStep == null ? "◌" : (Data.Steps.IndexOf(CurrentStep) + 1).ToString("D2"))</span><span class="workbench-eyebrow">@(Playback.Playing ? "ПЕРЕХОД К ЭТАПУ" : "ЭТАП ВЫБРАН · ПРОСМОТР НА ПАУЗЕ")</span><h3>@(CurrentStep?.Title ?? "Ожидание первого события")</h3><p>@(CurrentStep?.Description ?? "Новые запросы появятся здесь по мере выполнения.")</p><small>Контекст и изменения памяти — в инспекторе →</small></div>
                 }
-                else if (!VisibleCalls.Any() && Playback.Current?.Kind != "memory")
+                else if (!VisibleCalls.Any() && Playback.Current?.Kind != "memory" && !Data.HasGuidedMcpFlow)
                 {
                     <div class="workbench-empty"><span>◌</span><h3>@(string.IsNullOrWhiteSpace(Search) ? "Диалог появится здесь" : "Совпадений нет")</h3><p>Запросы и ответы сохраняются независимо от скорости просмотра.</p></div>
                 }
@@ -43,9 +52,49 @@
                     <article class="exchange reveal-enter @(SelectedCall?.Number == call.Number ? "is-inspected" : "")" @key="call.Number">
                         <div class="exchange-heading"><span>ЗАПРОС @call.Number.ToString("D2")</span><span>@call.Request.Model</span><button class="inspect-call" aria-label="@($"Контекст запроса {call.Number}")" aria-pressed="@(SelectedCall?.Number == call.Number)" @onclick="() => Inspect(call.Number)">Контекст ↗</button></div>
                         <div class="speech speech-user"><span class="speaker-avatar">В</span><div><span class="speaker-label">Вопрос / вход</span><div class="speech-text">@Question(call)</div></div></div>
+                        @if (call.HttpRequestBody != null)
+                        {
+                            <section class="request-evidence" aria-label="HTTP-запрос к модели">
+                                <h4>Схемы инструментов в запросе</h4>
+                                @foreach (var tool in call.HttpTools)
+                                {
+                                    <div class="request-tool-schema">
+                                        <code>@tool.Name</code>
+                                        @if (!string.IsNullOrEmpty(tool.Description)) { <p>@tool.Description</p> }
+                                        @if (tool.Parameters.ValueKind != JsonValueKind.Undefined)
+                                        {
+                                            <pre>@JsonSerializer.Serialize(tool.Parameters, SchemaJson)</pre>
+                                        }
+                                    </div>
+                                }
+                                @foreach (var result in call.Request.Messages.AsEnumerable().Reverse().TakeWhile(m => m.Role == "tool").Reverse())
+                                {
+                                    <div class="request-tool-schema">
+                                        <strong>Результат передан модели</strong> <code>@result.FunctionName · @result.ToolCallId</code>
+                                        <pre>@result.Content</pre>
+                                    </div>
+                                }
+                                <details class="evidence-details">
+                                    <summary>Тело HTTP-запроса</summary>
+                                    <pre>@call.HttpRequestBody</pre>
+                                </details>
+                            </section>
+                        }
                         @if (Playback.AnswerVisible(call))
                         {
                             <div class="speech speech-assistant reveal-enter"><span class="speaker-avatar">AI</span><div><span class="speaker-label">@(call.Kind == "task-intent" ? "Предложение действия, переход проверяет код" : "Модель")</span><div class="speech-text">@(call.Kind == "task-intent" && call.Response?.ToolCalls.Count > 0 ? string.Join("; ", call.Response.ToolCalls.Select(t => t.Function.Arguments)) : call.Response?.Content ?? call.Error ?? (Active ? "Ожидание ответа…" : "Ответ не сохранён · прогон остановлен или прерван"))</div></div></div>
+                            @if (call.HttpRequestBody != null && call.Response is { ToolCalls.Count: > 0 } response)
+                            {
+                                <section class="request-evidence" aria-label="Вызовы, выбранные моделью">
+                                    <h4>Модель выбрала</h4>
+                                    @foreach (var tool in response.ToolCalls)
+                                    {
+                                        <div class="request-tool-schema">
+                                            <code>@tool.Function.Name · @tool.Id</code><pre>@tool.Function.Arguments</pre>
+                                        </div>
+                                    }
+                                </section>
+                            }
                         }
                         else
                         {
@@ -89,16 +138,48 @@
     [Parameter] public string Search { get; set; } = "";
     [Parameter] public bool Follow { get; set; }
     [Parameter] public bool Active { get; set; }
+    [Parameter] public string? FailedStageId { get; set; }
     private string? _step;
+    private string? _seenFailedStageId;
     private string _lastSearch = "";
     private int? _call;
     private bool _mobileInspector, _scrollPending = true, _wasFollowing, _disposed;
     private double _elapsed;
     private readonly CancellationTokenSource _lifetime = new();
+    private static readonly JsonSerializerOptions SchemaJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private Task? _timer;
     private ElementReference _stream;
     private IJSObjectReference? _module;
     private ExperimentViewData.Step? CurrentStep => Data.Steps.FirstOrDefault(s => s.Id == (Playback.ShowingAll ? _step ?? Playback.StageId : Playback.StageId)) ?? Data.Steps.FirstOrDefault();
+    [Parameter] public string? RunId { get; set; }
+    private Day19McpCompositionBenchmark.Stage? CompositionStage =>
+        Data.Composition?.Stages.FirstOrDefault(stage => stage.Id == CurrentStep?.Id);
+    private Day20McpOrchestrationBenchmark.Stage? OrchestrationStage =>
+        Data.Orchestration?.Stages.FirstOrDefault(stage => stage.Id == CurrentStep?.Id);
+    private bool ShowStageEvidence => Playback.ShowingAll || StepCalls.Count > 0 && StepCalls.All(Playback.ResultVisible);
+    private string? LatestGuidedStage => Data.Orchestration?.Stages.LastOrDefault(stage => stage.Status != Day20McpOrchestrationBenchmark.StageStatus.Pending)?.Id
+        ?? Data.Composition?.Stages.LastOrDefault(stage => stage.Status != Day19McpCompositionBenchmark.StageStatus.Pending)?.Id;
+    private bool _guidedInitialized, _guidedSelection;
+    private string StageLabel(ExperimentViewData.Step step)
+    {
+        if (Data.Orchestration?.Stages.FirstOrDefault(stage => stage.Id == step.Id) is { } orchestration)
+        {
+            if (orchestration.Checks.Count == 0) return Day20McpOrchestrationBenchmark.StatusText(orchestration.Status);
+            int passed = orchestration.Checks.Count(check => check.Passed);
+            return orchestration.Status == Day20McpOrchestrationBenchmark.StageStatus.Failed
+                ? $"Ошибка · {passed} из {orchestration.Checks.Count} проверок"
+                : $"Пройдено {passed} из {orchestration.Checks.Count}";
+        }
+        return Data.Composition?.Stages.FirstOrDefault(stage => stage.Id == step.Id) switch
+        {
+            { Status: Day19McpCompositionBenchmark.StageStatus.Running } => "Выполняется",
+            { Status: Day19McpCompositionBenchmark.StageStatus.Cancelled } => "Отменён",
+            { Checks.Count: > 0 } stage => $"Пройдено {stage.Checks.Count(check => check.Passed)} из {stage.Checks.Count}",
+            { Status: Day19McpCompositionBenchmark.StageStatus.Failed } => "Ошибка этапа",
+            { Status: Day19McpCompositionBenchmark.StageStatus.Pending } => "Ожидает запуска",
+            _ => step.Description
+        };
+    }
     private List<ExperimentViewData.Call> StepCalls => Data.Calls.Where(c => c.Step == CurrentStep?.Id).ToList();
     private List<ExperimentViewData.Call> RevealedCalls => StepCalls.Where(Playback.QuestionVisible).ToList();
     private ExperimentViewData.Call? SelectedCall => RevealedCalls.FirstOrDefault(c => c.Number == _call) ?? RevealedCalls.FirstOrDefault(c => c.Number == Playback.Current?.Number) ?? RevealedCalls.FirstOrDefault();
@@ -113,14 +194,29 @@
     protected override void OnParametersSet()
     {
         Playback.Update(Data.Calls, Active);
+        if (!_guidedInitialized && Data.HasGuidedMcpFlow)
+        {
+            Playback.RevealAll();
+            _guidedInitialized = true;
+            _step = Active ? LatestGuidedStage : FailedStageId ?? Data.Steps.FirstOrDefault()?.Id;
+            _seenFailedStageId = FailedStageId;
+        }
+        if (Data.HasGuidedMcpFlow && Active && Follow && Playback.ShowingAll && !_guidedSelection)
+            _step = LatestGuidedStage ?? _step;
+        if (FailedStageId is { } failedStageId && failedStageId != _seenFailedStageId)
+        {
+            if (Follow && Playback.ShowingAll && !_guidedSelection)
+                _step = failedStageId;
+            _seenFailedStageId = failedStageId;
+        }
         if (!EnablePlayback) Playback.RevealAll();
         if (Search != _lastSearch && !string.IsNullOrWhiteSpace(Search)) ShowAll();
         _lastSearch = Search;
         if (Follow && !_wasFollowing) _scrollPending = true;
         _wasFollowing = Follow;
     }
-    private void SelectStep(string id) { _step = id; _call = null; _elapsed = 0; Playback.SeekStage(id); _scrollPending = true; }
-    private void FollowStage() { ShowAll(); _step = Data.Steps.LastOrDefault()?.Id; }
+    private void SelectStep(string id) { _guidedSelection = Data.HasGuidedMcpFlow; _step = id; _call = null; _elapsed = 0; Playback.SeekStage(id); _scrollPending = true; }
+    private void FollowStage() { _guidedSelection = false; ShowAll(); _step = LatestGuidedStage ?? Data.Steps.LastOrDefault()?.Id; }
     private void Inspect(int number, bool mobile = true) { Playback.Pause(); _call = number; if (mobile) _mobileInspector = true; }
     private void ShowAll() { _step = CurrentStep?.Id; Playback.RevealAll(); _elapsed = 0; _scrollPending = true; }
     private void Restart() { Playback.Restart(); _call = null; _step = null; _elapsed = 0; _scrollPending = true; }
@@ -157,6 +253,7 @@
         if (firstRender && EnablePlayback) _timer = AnimateAsync();
         if (!_scrollPending || !Follow || !string.IsNullOrWhiteSpace(Search)) return;
         _scrollPending = false;
+        if (Data.HasGuidedMcpFlow && Playback.ShowingAll) return;
         try { _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./experiment-screen.js"); await _module.InvokeVoidAsync("followOutput", _stream, !Playback.ShowingAll); }
         catch (JSDisconnectedException) { }
     }
