@@ -25,7 +25,8 @@ public sealed class ChatService
     public async Task<ChatTurnResult> SendMessageAsync(
         int conversationId,
         string content,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? augmentedQuestion = null)
     {
         ConversationEntity conversation =
             await _conversations.GetConversationAsync(conversationId)
@@ -56,7 +57,7 @@ public sealed class ChatService
                     Content = conversation.SystemPrompt
                 },
                 .. context.Messages,
-                userMessage
+                augmentedQuestion == null ? userMessage : new ChatMessage { Role = "user", Content = augmentedQuestion }
             ],
             Temperature = conversation.Temperature,
             MaxTokens = conversation.MaxTokens,

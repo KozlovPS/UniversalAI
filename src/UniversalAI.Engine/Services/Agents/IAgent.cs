@@ -7,6 +7,7 @@ public interface IAgent
     string DisplayName { get; }
 
     string Description { get; }
+    string? OpeningMessage => null;
 
     Task<AgentTurnResult> RunAsync(
         int conversationId,

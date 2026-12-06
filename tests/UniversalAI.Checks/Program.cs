@@ -58,6 +58,39 @@ if (args.FirstOrDefault() == "--serve-fake")
             return Results.Json(new { choices = new[] { new { message = reply, finish_reason = "tool_calls" } },
                 usage = new { prompt_tokens = 10, completion_tokens = 5, total_tokens = 15 } });
         }
+        bool dialogueModel = body.RootElement.GetProperty("model").GetString() == "fake-dialog";
+        if (dialogueModel && messages[0].Content.StartsWith("Восстанови один самостоятельный вопрос", StringComparison.Ordinal))
+        {
+            string? standalone = last;
+            if (last == "А если передвинуть основу?")
+                standalone = messages.Take(messages.Count - 1).Any(m => m.Role == "user" && m.Content.Contains("вложенные стены"))
+                    ? "Вложенные стены. Что происходит с ведомой стеной при перемещении стены-основы?" : null;
+            string draft = JsonSerializer.Serialize(new { question = standalone });
+            if (last == "А при изменении её размеров?") draft = "Непроверенный ответ вместо поискового запроса.";
+            return Results.Json(new { choices = new[] { new { message = new { role = "assistant", content = draft }, finish_reason = "stop" } } });
+        }
+        if (dialogueModel || body.RootElement.GetProperty("model").GetString() == "fake-citations")
+        {
+            using var payload = JsonDocument.Parse(last);
+            var input = payload.RootElement;
+            string citationReply = """{"status":"unknown","answer":[]}""";
+            if (input.GetProperty("question").GetString() == Day22RagBenchmark.Questions[3].Question ||
+                dialogueModel && input.GetProperty("sources").EnumerateArray().Any(s => s.GetProperty("chunkId").GetString() == "walls-structure-006232"))
+            {
+                var source = input.GetProperty("sources").EnumerateArray().Single(s => s.GetProperty("chunkId").GetString() == "walls-structure-006232");
+                citationReply = Day24Checks.Draft("walls-structure-006232", source.GetProperty("source").GetString()!,
+                    "При перемещении стены-основы ведомая стена перемещается вместе с ней.");
+            }
+            return Results.Json(new { choices = new[] { new { message = new { role = "assistant", content = citationReply }, finish_reason = "stop" } } });
+        }
+        if (body.RootElement.GetProperty("model").GetString() == "fake-rag")
+        {
+            string ragReply = messages[0].Content.StartsWith("Сверь два независимых ответа", StringComparison.Ordinal)
+                ? """{"a":{"correct":true,"reason":"Тест A"},"b":{"correct":false,"reason":"Тест B"}}"""
+                : last.Contains("[walls-structure-006232]") && last.Contains("При перемещении стены-основы ведомая стена перемещается вместе с ней") ? "Найден раздел"
+                : last.StartsWith("Справочные фрагменты руководства:") ? "Есть контекст" : "Без контекста";
+            return Results.Json(new { choices = new[] { new { message = new { role = "assistant", content = ragReply }, finish_reason = "stop" } } });
+        }
         bool foundationTools = body.RootElement.TryGetProperty("tools", out var toolDefs) && toolDefs.ValueKind == JsonValueKind.Array &&
             toolDefs.EnumerateArray().Any(t => t.GetProperty("function").GetProperty("name").GetString() == "calculate");
         if (foundationTools || last == FoundationBenchmarks.FormatQuestion || last.Contains("2 + 2") || last.Contains("2+2") || last.StartsWith("Шаг ") || last.StartsWith("x x x "))

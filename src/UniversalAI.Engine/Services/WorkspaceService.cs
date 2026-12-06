@@ -105,12 +105,13 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
     public Task<ConversationInfo> CreateAsync(CreateConversationRequest request, CancellationToken ct = default) => InScopeAsync(async sp =>
     {
         var profile = profiles.Get(request.ProviderId ?? profiles.DefaultId);
-        _ = sp.GetRequiredService<AgentRegistry>().Get(request.AgentId);
+        var agent = sp.GetRequiredService<AgentRegistry>().Get(request.AgentId);
         var service = sp.GetRequiredService<ConversationService>();
         int id = await service.CreateConversationAsync(ct);
         var c = (await service.GetConversationAsync(id))!;
         c.ProviderProfileId = profile.Id; c.Model = request.Model ?? profile.DefaultModel; c.AgentId = request.AgentId;
         if (!string.IsNullOrWhiteSpace(request.Title)) c.Title = request.Title.Trim();
+        await service.PrepareOpeningMessageAsync(c, agent.OpeningMessage, ct);
         await sp.GetRequiredService<AppDbContext>().SaveChangesAsync(ct);
         return await InfoAsync(service, id);
     });
@@ -131,12 +132,17 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
             var service = sp.GetRequiredService<ConversationService>();
             var c = await service.GetConversationAsync(id) ?? throw new KeyNotFoundException("Диалог не найден.");
             ValidateSettings(settings);
-            if (settings.AgentId != null) { _ = sp.GetRequiredService<AgentRegistry>().Get(settings.AgentId); c.AgentId = settings.AgentId; }
+            if (settings.AgentId != null)
+            {
+                var agent = sp.GetRequiredService<AgentRegistry>().Get(settings.AgentId);
+                if (c.AgentId != settings.AgentId) await service.PrepareOpeningMessageAsync(c, agent.OpeningMessage, ct);
+                c.AgentId = settings.AgentId;
+            }
             if (settings.ProviderId != null)
             {
                 var profile = profiles.Get(settings.ProviderId);
                 c.ProviderProfileId = profile.Id; c.ProviderConnectionId = null; c.Model = profile.DefaultModel;
-                if (!profile.SupportsTools && settings.AgentId == null) c.AgentId = "direct";
+                if (!profile.SupportsTools && settings.AgentId == null && c.AgentId is not ("revit-manual" or "revit-hybrid" or "revit-cited" or "revit-dialog")) c.AgentId = "direct";
             }
             if (settings.MemoryStrategy != null) c.MemoryStrategy = settings.MemoryStrategy;
             await using var transaction = await sp.GetRequiredService<AppDbContext>().Database.BeginTransactionAsync(ct);
@@ -224,7 +230,7 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
                 return await sp.GetRequiredService<InvariantAgent>().RunAsync(id, content, ct);
             if (content.StartsWith("/remember ", StringComparison.Ordinal))
                 return await sp.GetRequiredService<EvolvingMemoryAgent>().RunAsync(id, content, ct);
-            if (modules.Tasks || content.StartsWith("/task ", StringComparison.OrdinalIgnoreCase))
+            if ((modules.Tasks && c.AgentId != "revit-dialog") || content.StartsWith("/task ", StringComparison.OrdinalIgnoreCase))
                 return await sp.GetRequiredService<TaskWorkflowAgent>().RunAsync(id, content, ct);
             string baseAgent = c.AgentId is "task" or "invariants" ? "direct" : c.AgentId;
             if (baseAgent == ToolCallingAgent.AgentId && modules.McpServerId == ManualReportsMcpServer.Id &&

@@ -28,10 +28,10 @@ internal static class CourseChecks
         services.AddSingleton<IProviderFactory>(new Factory(fake));
         await using var sp = services.BuildServiceProvider();
         var registry = sp.GetRequiredService<BenchmarkRegistry>();
-        Check(registry.List().Select(d => d.Id).SequenceEqual(Enumerable.Range(1, 20).Select(n => "day" + n)),
-            "Каталог/API: ровно day1–day20 в числовом порядке (day9 перед day10)");
-        Check(CourseAssignments.Snapshot.Assignments.Select(a => a.Day).SequenceEqual(Enumerable.Range(1, 20)),
-            "Снимок DAYS.md хранит все 20 опубликованных заданий");
+        Check(registry.List().Select(d => d.Id).SequenceEqual(Enumerable.Range(1, 25).Select(n => "day" + n)),
+            "Каталог/API: ровно day1–day25 в числовом порядке (day9 перед day10)");
+        Check(CourseAssignments.Snapshot.Assignments.Select(a => a.Day).SequenceEqual(Enumerable.Range(1, 25)),
+            "Снимок DAYS.md хранит все 25 опубликованных заданий");
         foreach (var assignment in CourseAssignments.Snapshot.Assignments)
         {
             string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(assignment.Text))).ToLowerInvariant();
@@ -40,12 +40,30 @@ internal static class CourseChecks
         }
         Check(registry.List().All(d => BenchmarkMaterialsCatalog.Create(d).Assignment == CourseAssignments.Find(d.Id)!.Text),
             "У всех исполняемых бенчмарков показывается полный текст источника");
-        Check(CourseAssignments.Find("day21") == null, "Дни без исходных условий не выдумываются");
+        Check(CourseAssignments.Find("day26") == null, "Дни без исходных условий не выдумываются");
         var sorted = new BenchmarkRegistry(new[] { "other", "day10", "day2", "day1", "day9" }.Select(id =>
             new DayBenchmark(new(id, id, "", true), (_, _) => Task.FromResult(0))));
         Check(sorted.List().Select(d => d.Id).SequenceEqual(["day1", "day2", "day9", "day10", "other"]), "Сортировка независима от порядка DI-регистрации");
 
         var runner = sp.GetRequiredService<BenchmarkRunner>(); var store = sp.GetRequiredService<FileRunStore>();
+        await Day21Checks.RunAsync(runner, store);
+        Day24Checks.Run();
+        var retrievalRun = await runner.ExecuteAsync(await runner.CreateAsync("day23", new() { ProviderId = "ollama", Model = "fake-rewrite" }));
+        Check(retrievalRun.Status == RunStatus.Completed && retrievalRun.CompletedCalls == 1, "day23: один пакетный вызов для десяти переформулировок");
+        var retrieval = JsonSerializer.Deserialize<Day23RetrievalBenchmark.Report>(await SnapshotFile.ReadAllTextAsync(
+            await store.ArtifactPathAsync(retrievalRun.Id, "report.json")), FileRunStore.Json)!;
+        var payload = JsonDocument.Parse(fake.Requests.Single().Messages.Last().Content);
+        using (payload)
+        {
+            Check(payload.RootElement.EnumerateArray().Select(e => e.GetProperty("question").GetString()).SequenceEqual(Day22RagBenchmark.Questions.Select(q => q.Question)) &&
+                payload.RootElement.EnumerateArray().All(e => e.EnumerateObject().Count() == 2), "day23: в запросе только ID и исходные вопросы");
+        }
+        var q4 = retrieval.Rows.Single(row => row.Id == "Q04");
+        Check(retrieval.Completed && retrieval.Rows.All(r => r.Results.Count == 12 && r.Rewritten == "Window Inset") &&
+            q4.Results.Single(r => r.Index == "structure" && r.Mode == "Вектор").Rank == 38 &&
+            q4.Results.Where(r => r.Mode == "Гибрид + реранкинг").All(r => r.Top[0].Complete && r.Top[0].Text.Contains("При перемещении стены-основы")) &&
+            retrieval.Rows.SelectMany(r => r.Results).All(r => r.Top.Length <= 3 && r.Found == r.Top.Any(h => h.Complete)),
+            "day23: два индекса, границы контекста и ранги, включая промах Q04 в исходном векторном поиске");
         foreach (int day in new[] { 1, 2, 6, 7, 8 })
         {
             int before = fake.Requests.Count;
@@ -131,6 +149,7 @@ internal static class CourseChecks
             string user = request.Messages.Last(m => m.Role == "user").Content;
             ChatResult Reply(string text) => new() { Content = text, FinishReason = "stop", PromptTokens = TokenUsageCalculator.EstimateRequest(request), CompletionTokens = 10, TotalTokens = TokenUsageCalculator.EstimateRequest(request) + 10 };
             ChatResult Tool(string name, object args) => new() { FinishReason = "tool_calls", ToolCalls = [new() { Id = Guid.NewGuid().ToString("N"), Function = new() { Name = name, Arguments = JsonSerializer.Serialize(args) } }], PromptTokens = 30, CompletionTokens = 10, TotalTokens = 40 };
+            if (request.Model == "fake-rewrite") return Reply(JsonSerializer.Serialize(Day22RagBenchmark.Questions.ToDictionary(q => q.Id, q => "Window Inset")));
             if (request.Tools.Count > 0)
             {
                 if (user.Contains("до перезапуска")) return Reply("МАЯК-731, 323");

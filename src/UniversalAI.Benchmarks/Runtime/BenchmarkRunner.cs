@@ -19,25 +19,32 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
         ProviderProfile? profileOverride = null)
     {
         var benchmark = registry.Get(benchmarkId);
-        bool scheduling = benchmark.Definition.Id == "day18";
-        var profile = scheduling
-            ? new ProviderProfile { Id = "mcp", Name = "MCP", Type = "Local", RequireApiKey = false }
-            : profileOverride ?? profiles.Get(settings.ProviderId);
+        string id = benchmark.Definition.Id;
+        bool localRewrite = id == "day23" && settings.ProviderId == "lsa";
+        bool local = id is "day18" or "day21" || localRewrite;
+        var profile = id switch
+        {
+            "day18" => new ProviderProfile { Id = "mcp", Name = "MCP", Type = "Local", RequireApiKey = false },
+            "day21" => new ProviderProfile { Id = "lsa", Name = "Локальный индекс", Type = "Local", RequireApiKey = false },
+            "day23" when localRewrite => new ProviderProfile { Id = "lsa", Name = "Локальная модель запроса", Type = "Local", RequireApiKey = false, DefaultModel = Day23RetrievalBenchmark.LocalModel },
+            _ => profileOverride ?? profiles.Get(settings.ProviderId)
+        };
         if (settings.Keep < 2 || settings.Batch < 1) throw new ArgumentException("keep >= 2, batch >= 1.");
-        if (!scheduling && profile.Type != "OpenAICompatible") throw new ArgumentException("Эти бенчмарки используют протокол OpenAI-compatible.");
+        if (!local && profile.Type != "OpenAICompatible") throw new ArgumentException("Эти бенчмарки используют протокол OpenAI-compatible.");
         if (benchmarkId == "day5" && profile.Id != "proxyapi")
             throw new ArgumentException("Day-5 сравнивает зафиксированные облачные модели. Для локальной модели используйте другой эксперимент.");
         if (benchmarkId == "day3" && profile.ModelCapabilities?.SupportsReasoningEffort == false)
             throw new ArgumentException("Day-3 требует модель с поддержкой reasoning_effort.");
         // Freeze the endpoint and settings now, not when the queue eventually executes.
         var frozenProfile = JsonSerializer.Deserialize<ProviderProfile>(JsonSerializer.Serialize(profile))!;
-        string model = scheduling ? Day18ReportBenchmark.NoModel : settings.Model ?? (benchmarkId is "day2" or "day4" or "day8" or "day9" or "day10" && profile.Id == "proxyapi"
+        string model = id == "day18" ? Day18ReportBenchmark.NoModel : id == "day21" ? Indexing.CorpusEmbedding.Model : settings.Model ?? (benchmarkId is "day2" or "day4" or "day8" or "day9" or "day10" && profile.Id == "proxyapi"
             ? "openai/gpt-4o-mini" : profile.DefaultModel);
+        if (localRewrite) model = Day23RetrievalBenchmark.LocalModel;
         if (string.IsNullOrWhiteSpace(model)) throw new ArgumentException("Укажите модель.");
         var run = new BenchmarkRun
         {
             Id = Guid.NewGuid().ToString("N"), BenchmarkId = benchmark.Definition.Id,
-            Settings = scheduling ? settings with { Model = null, ProviderId = profile.Id } : settings with { Model = model },
+            Settings = local ? settings with { Model = null, ProviderId = profile.Id } : settings with { Model = model },
             Provider = frozenProfile, Model = model,
             ScenarioVersion = benchmark.Definition.ScenarioVersion, ScorerVersion = benchmark.Definition.ScorerVersion
         };
@@ -65,9 +72,9 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
             await SnapshotFile.WriteAllTextAsync(Path.Combine(store.GetDirectory(run.Id), "pricing.json"),
                 JsonSerializer.Serialize(PricingCatalog.Default, FileRunStore.Json), ct);
             writer.WriteLine($"ИСХОДНОЕ ЗАДАНИЕ БЕЗ СОКРАЩЕНИЙ\n{materials.AssignmentSource}\n{materials.Assignment}\nКОНЕЦ ИСХОДНОГО ЗАДАНИЯ\n");
-            bool scheduling = run.BenchmarkId == "day18";
-            if (scheduling) await saveMaterials.Value;
-            var recorder = scheduling ? null : new RecordingProvider(providers.Create(run.Provider), directory, ct, async () =>
+            bool local = run.BenchmarkId is "day18" or "day21" || (run.BenchmarkId == "day23" && run.Provider.Id == "lsa");
+            if (local) await saveMaterials.Value;
+            var recorder = local ? null : new RecordingProvider(providers.Create(run.Provider), directory, ct, async () =>
             {
                 run = run with { CompletedCalls = run.CompletedCalls + 1 };
                 await store.SaveAsync(run, CancellationToken.None);
@@ -197,6 +204,15 @@ public static class BenchmarkRegistration
         services.AddSingleton<IBenchmark, Day18ReportBenchmark>();
         services.AddSingleton<IBenchmark, Day19McpCompositionBenchmark>();
         services.AddSingleton<IBenchmark, Day20McpOrchestrationBenchmark>();
+        services.AddSingleton<IBenchmark, Day21IndexBenchmark>();
+        services.AddSingleton<IBenchmark, Day22RagBenchmark>();
+        services.AddSingleton<IBenchmark, Day23RetrievalBenchmark>();
+        services.AddSingleton<IBenchmark, Day24CitationBenchmark>();
+        services.AddSingleton<IBenchmark, Day25DialogueBenchmark>();
+        services.AddScoped<Services.Agents.IAgent, Indexing.RevitConversationAgent>();
+        services.AddScoped<Services.Agents.IAgent, Indexing.RevitCitationAgent>();
+        services.AddScoped<Services.Agents.IAgent, Indexing.RevitManualAgent>();
+        services.AddScoped<Services.Agents.IAgent>(sp => new Indexing.RevitManualAgent(sp.GetRequiredService<Services.ChatService>(), hybrid: true));
         services.AddSingleton<FileRunStore>();
         services.AddSingleton<BenchmarkRunner>();
         services.AddSingleton<RunMetricsReader>();

@@ -24,7 +24,12 @@ public static class BenchmarkCommand
         new("day17", "Свой MCP-инструмент Open-Meteo и уточнение города", Day17WeatherBenchmark.HelpAsync),
         new("day18", "Планировщик, сводки через MCP и восстановление после перезапуска Web", Day18ReportBenchmark.HelpAsync),
         new("day19", "Композиция MCP: получить прогоны, рассчитать и сохранить сводку", Day19McpCompositionBenchmark.HelpAsync),
-        new("day20", "Оркестрация трёх MCP-серверов, совпадающие имена и отказы", Day20McpOrchestrationBenchmark.HelpAsync)
+        new("day20", "Оркестрация трёх MCP-серверов, совпадающие имена и отказы", Day20McpOrchestrationBenchmark.HelpAsync),
+        new("day21", "Локальная индексация документов и сравнение нарезки", Day21IndexBenchmark.HelpAsync),
+        new("day22", "Первый RAG-запрос и разбор ошибок поиска и генерации", Day22RagBenchmark.HelpAsync),
+        new("day23", "Сравнение двух индексов, BM25, реранкинга и переформулировки", Day23RetrievalBenchmark.HelpAsync),
+        new("day24", "Ответы с проверкой цитат, страниц и достаточности источников", Day24CitationBenchmark.HelpAsync),
+        new("day25", "Диалог с памятью и проверенными источниками Revit", Day25DialogueBenchmark.HelpAsync)
     ];
 
     public static async Task<int> RunAsync(string[] args)
@@ -67,7 +72,7 @@ public static class BenchmarkCommand
     {
         Console.WriteLine("""
             Запуск бенчей:
-              dotnet run -- --benchmark [day1|day2|day3|day4|day5|day6|day7|day8|day9|day10|day11|day12|day13|day14|day15|day16|day17|day18|day19|day20] [параметры]
+              dotnet run -- --benchmark dayN [параметры]
 
             Если день не указан, запускается Day-3.
             Для параметров конкретного теста используйте его --help:
@@ -86,6 +91,11 @@ public static class BenchmarkCommand
               dotnet run -- --benchmark day18 --help
               dotnet run -- --benchmark day19 --help
               dotnet run -- --benchmark day20 --help
+              dotnet run -- --benchmark day21 --help
+              dotnet run -- --benchmark day22 --help
+              dotnet run -- --benchmark day23 --help
+              dotnet run -- --benchmark day24 --help
+              dotnet run -- --benchmark day25 --help
 
             Доступные бенчи:
             """);

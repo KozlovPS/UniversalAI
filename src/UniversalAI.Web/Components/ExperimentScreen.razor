@@ -32,7 +32,7 @@
     else if (Run.Error != null) { <div class="screen-notice" role="status">@Run.Error</div> }
     @if (RefreshError != null) { <div class="screen-notice" role="alert">@RefreshError · Показаны последние полученные данные.</div> }
     <nav class="screen-tabs" aria-label="Информация эксперимента">
-        <button class="@TabClass("log")" aria-pressed='@(_tab == "log" ? "true" : "false")' @onclick='() => SelectTab("log")'>Ход эксперимента @if (Run.BenchmarkId != "day18") { <span>@Data.Calls.Count</span> }</button>
+        <button class="@TabClass("log")" aria-pressed='@(_tab == "log" ? "true" : "false")' @onclick='() => SelectTab("log")'>Ход эксперимента @if (Run.BenchmarkId is not ("day18" or "day21")) { <span>@Data.Calls.Count</span> }</button>
         @if (Memory != null && ShowMemory) { <button class="@TabClass("memory")" aria-pressed='@(_tab == "memory" ? "true" : "false")' @onclick='() => SelectTab("memory")'>Память и этапы</button> }
         <button class="@TabClass("report")" aria-pressed='@(_tab == "report" ? "true" : "false")' @onclick='() => SelectTab("report")'>Итоговый отчёт</button>
         <button class="@TabClass("lesson")" aria-pressed='@(_tab == "lesson" ? "true" : "false")' @onclick='() => SelectTab("lesson")'>Задание дня</button>
@@ -63,7 +63,7 @@
             }
             else
             {
-                @if (Data.Calls.Count == 0 && !string.IsNullOrWhiteSpace(Log)) { <div class="evidence-notice">Структурированные запросы ещё не записаны или отсутствуют в этом архиве. <button class="text-button" @onclick="() => SetView(false)">Открыть полный исходный журнал →</button></div> }
+                @if (Run.BenchmarkId != "day21" && Data.Calls.Count == 0 && !string.IsNullOrWhiteSpace(Log)) { <div class="evidence-notice">Структурированные запросы ещё не записаны или отсутствуют в этом архиве. <button class="text-button" @onclick="() => SetView(false)">Открыть полный исходный журнал →</button></div> }
                 <ExperimentWorkbench @key="Run.Id" Data="Data" Playback="_playback" Search="@_search" Follow="_follow" Active="Active"
                                      LaunchAction="LaunchAction" RunId="@Run.Id" FailedStageId="@OrchestrationFailure?.StageId" />
             }
@@ -137,7 +137,7 @@
     private string TabClass(string name) => _tab == name ? "is-selected" : "";
     protected override void OnParametersSet()
     {
-        if (_runId != Run.Id) { _runId = Run.Id; _recording = StartRecording; _tab = "log"; _search = ""; _source = ""; _lines.Clear(); _follow = true; _structured = true; _playback = new(); }
+        if (_runId != Run.Id) { _runId = Run.Id; _recording = StartRecording; _tab = "log"; _search = ""; _source = ""; _lines.Clear(); _follow = true; _structured = Run.BenchmarkId != "day21"; _playback = new(); }
         if (_source == Log) return;
         _source = Log;
         _lines = Log.Replace("\r\n", "\n").Split('\n').Select((text, index) => new Line(index + 1, text, Readable(text), Classify(text))).ToList();

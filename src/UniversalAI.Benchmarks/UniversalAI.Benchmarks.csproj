@@ -3,5 +3,9 @@
     <ProjectReference Include="..\UniversalAI.Engine\UniversalAI.Engine.csproj" />
     <Content Include="Scenarios\*.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Materials\course-assignments.json" />
+    <EmbeddedResource Include="Materials\day21-corpus.json" />
+    <EmbeddedResource Include="Materials\day21-structure.zip" />
+    <EmbeddedResource Include="Materials\day21-fixed.zip" />
+    <PackageReference Include="MathNet.Numerics.Signed" Version="5.0.0" />
   </ItemGroup>
 </Project>

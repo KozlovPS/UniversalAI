@@ -56,7 +56,12 @@ public class ConversationService : IContextMemoryStore
         return conversation.Id;
     }
 
-    // Сохранение сообщения
+    public async Task PrepareOpeningMessageAsync(ConversationEntity conversation, string? content, CancellationToken ct)
+    {
+        if (content != null && !await _db.ChatMessages.AnyAsync(m => m.ConversationId == conversation.Id, ct))
+            conversation.Messages.Add(new() { Role = "assistant", Content = content });
+    }
+
     public async Task SaveMessageAsync(
         int conversationId,
         ChatMessage message,

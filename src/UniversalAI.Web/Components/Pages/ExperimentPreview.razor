@@ -28,12 +28,17 @@
                     <p class="callout">@Day18ReportBenchmark.ModelExplanation</p>
                     <p class="muted">В записи будут сборы по таймеру, выпуск сводки и перезапуск с тем же хранилищем.</p>
                 }
+                else if (_definition.Id == "day21")
+                {
+                    <p class="callout">@Day21IndexBenchmark.Method</p>
+                }
                 else
                 {
                     <p class="callout">Просмотр задания и сценария бесплатный: обращений к модели нет. Запуск начнётся только по кнопке ниже.</p>
                     <label>Подключение<select @bind="_provider" @bind:after="SelectProvider" disabled="@_busy">@foreach (var p in _providers) { <option value="@p.Id">@p.Name</option> }</select></label>
                 }
-                @if (_definition.HasModel) { <label>Модель<input @bind="_model" disabled="@_busy" /></label> }
+                @if (_definition.HasModel) { <label>Модель<input @bind="_model" disabled="@(_busy || _provider == "lsa")" /></label> }
+                @if (_definition.Id == "day23") { <p class="muted">@(_provider == "lsa" ? "Переформулировка выполняется локальной моделью дня 21." : "Модель получит десять вопросов одним запросом для переформулировки.")</p> }
                 @if (_definition.HasReasoning) { <label>Максимальный reasoning<input @bind="_effort" placeholder="Автоматически по профилю модели" disabled="@_busy" /></label> }
                 @if (_definition.HasMemory)
                 {
@@ -41,8 +46,8 @@
                     <label class="check"><input type="checkbox" @bind="_generate" disabled="@_busy" /> Создать новый общий диалог</label>
                     <label class="check"><input type="checkbox" @bind="_branches" disabled="@_busy" /> Проверять независимые ветки</label>
                 }
-                <p class="muted">@( _definition.Id == "day18" ? "" : "Вызовы модели могут быть платными. ")После запуска работа продолжится на сервере, даже если закрыть страницу.</p>
-                <button disabled="@(!RendererInfo.IsInteractive || _busy || (_definition.Id != "day18" && _providers.Count == 0) || (_definition.HasModel && string.IsNullOrWhiteSpace(_model)))" @onclick="Submit">@(_busy ? "Запускаем…" : "Запустить эксперимент")</button>
+                <p class="muted">@(_definition.Id is "day18" or "day21" || _provider == "lsa" ? "" : "Вызовы модели могут быть платными. ")После запуска работа продолжится на сервере, даже если закрыть страницу.</p>
+                <button disabled="@(!RendererInfo.IsInteractive || _busy || (_definition.Id is not ("day18" or "day21") && _providers.Count == 0) || (_definition.HasModel && string.IsNullOrWhiteSpace(_model)))" @onclick="Submit">@(_busy ? "Запускаем…" : "Запустить эксперимент")</button>
             </section>
         </LabRibbonSidebar>
         <section class="panel experiment-preview-content">
@@ -75,6 +80,11 @@
             _documents = ExperimentDocuments.Preview(_definition);
             _providers = (await Workspace.ProvidersAsync()).Where(p => p.Type == "OpenAICompatible").ToList();
             _provider = _providers.FirstOrDefault(p => p.Id == "proxyapi")?.Id ?? _providers.FirstOrDefault()?.Id ?? "";
+            if (_definition.Id == "day23")
+            {
+                _providers = [new("lsa", "Локальная модель LSA", "Local", "", Day23RetrievalBenchmark.LocalModel, false, true), .. _providers];
+                _provider = "lsa";
+            }
             _effort = ""; _keep = 6; _batch = 10; _generate = false; _branches = true;
             _contextWindow = 128000;
             SelectProvider();

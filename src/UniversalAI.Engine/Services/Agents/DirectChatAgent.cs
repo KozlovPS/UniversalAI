@@ -27,7 +27,11 @@ public sealed class DirectChatAgent : IAgent
             conversationId,
             content,
             cancellationToken);
+        return Describe(turn, content);
+    }
 
+    public static AgentTurnResult Describe(ChatTurnResult turn, string content)
+    {
         AgentModelCallTrace trace = new(
             Number: 1,
             FinishReason: turn.Response.FinishReason,

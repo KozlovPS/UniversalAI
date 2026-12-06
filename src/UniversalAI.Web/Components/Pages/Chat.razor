@@ -32,7 +32,7 @@
     <header class="panel chat-conversation-heading"><div><h2>@_current.Title</h2><p>@_total сообщений · @_current.Model</p></div><div class="actions"><button class="secondary" disabled="@Unavailable" @onclick="Branch">Создать ветку</button><button class="secondary" disabled="@Unavailable" @onclick="RefreshCurrent">Обновить</button></div></header>
     <details class="panel chat-settings"><summary>Настройки диалога <span>@_current.MemoryStrategy · @_current.AgentId</span></summary>
     <section class="stack">
-        <div class="form-row"><label>Подключение<select @bind="_provider" disabled="@Unavailable" @bind:after="ProviderChanged">@foreach (var p in _providers) { <option value="@p.Id">@p.Name</option> }</select></label><label>Ответы<select @bind="_agent" disabled="@Unavailable">@foreach (var a in _agents.Where(a => a.Id is "direct" or "tools" or "evolving")) { <option value="@a.Id">@a.Name</option> }</select></label><label>Память<select @bind="_memory" disabled="@Unavailable"><option>Summary</option><option>SlidingWindow</option><option>StickyFacts</option><option>Layered</option></select></label></div>
+        <div class="form-row"><label>Подключение<select @bind="_provider" disabled="@Unavailable" @bind:after="ProviderChanged">@foreach (var p in _providers) { <option value="@p.Id">@p.Name</option> }</select></label><label>Ответы<select @bind="_agent" disabled="@Unavailable">@foreach (var a in _agents.Where(a => a.Id is "direct" or "tools" or "evolving" or "revit-manual" or "revit-hybrid" or "revit-cited" or "revit-dialog")) { <option value="@a.Id">@a.Name</option> }</select></label><label>Память<select @bind="_memory" disabled="@Unavailable"><option>Summary</option><option>SlidingWindow</option><option>StickyFacts</option><option>Layered</option></select></label></div>
         <div class="chat-mcp-settings">
             <label>MCP-сервер
                 <select value="@_mcpServerId" @onchange="ChangeMcpServer" disabled="@Unavailable">
@@ -210,6 +210,10 @@
                 else
                 {
                     <div class="message-content">@message.Content</div>
+                }
+                @if (message.RetrievalQuestion is { Length: > 0 } query)
+                {
+                    <details><summary>Вопрос для поиска</summary><p>@query</p></details>
                 }
                 @if ((message.ManualReport?.SavedReportId ?? message.McpOrchestration?.SavedReportId) is { } savedReportId)
                 {
@@ -683,8 +687,18 @@ else { <section class="panel empty"><span>◌</span><h2>Ваше простра�
     private async Task New() { if (Unavailable) return; _busy = true; try { var c = await Workspace.CreateAsync(new()); _conversations = await Workspace.ListAsync(); await Open(c.Id); } catch (Exception e) { _error = e.Message; } finally { _busy = false; } }
     private async Task RefreshCurrent() { if (_current != null) { await Open(_current.Id); _conversations = await Workspace.ListAsync(); } }
     private async Task LoadEarlier() { if (_current == null) return; try { var page = await Workspace.MessagesAsync(_current.Id, Math.Max(0, _total - _messages.Count - 100), Math.Min(100, _total - _messages.Count)); _messages.InsertRange(0, page.Items); } catch (Exception e) { _error = e.Message; } }
-    private void ProviderChanged() { var p = _providers.First(p => p.Id == _provider); _model = p.DefaultModel; if (!p.SupportsTools) _agent = "direct"; }
-    private async Task Save() { try { _error = null; await SaveCore(); } catch (Exception e) { _error = e.Message; } }
+    private void ProviderChanged() { var p = _providers.First(p => p.Id == _provider); _model = p.DefaultModel; if (!p.SupportsTools && _agent is not ("revit-manual" or "revit-hybrid" or "revit-cited" or "revit-dialog")) _agent = "direct"; }
+    private async Task Save()
+    {
+        try
+        {
+            _error = null;
+            bool opening = _current != null && _total == 0 && _current.AgentId != _agent;
+            await SaveCore();
+            if (opening && _current != null) await Open(_current.Id, checkMcp: false);
+        }
+        catch (Exception e) { _error = e.Message; }
+    }
     private async Task SaveCore() { if (_current == null) return; Fill(await Workspace.UpdateAsync(_current.Id, new(Model: _model, AgentId: _agent, ProviderId: _provider, MemoryStrategy: _memory, CompressionEnabled: _enabled, Keep: _keep, Batch: _batch, Temperature: _temperature, MaxTokens: _maxTokens, ClearMaxTokens: _maxTokens == null, SystemPrompt: _prompt, Modules: Modules))); }
     private async Task Branch() { if (_current == null || Unavailable) return; _busy = true; try { var c = await Workspace.BranchAsync(_current.Id, _current.Title + " (ветка)"); _conversations = await Workspace.ListAsync(); await Open(c.Id); } catch (Exception e) { _error = e.Message; } finally { _busy = false; } }
     private async Task Send()

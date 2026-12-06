@@ -10,10 +10,20 @@
     <header class="document-heading"><div><div class="document-kicker">@Run.BenchmarkId.ToUpperInvariant() · РЕЗУЛЬТАТЫ ЭКСПЕРИМЕНТА</div><h2>@ReportTitle</h2><p>@Documents.Materials.Title · @Run.Model</p></div><span class="report-seal @(Complete ? "is-complete" : "is-partial")">@(Complete ? "✓ Протокол завершён" : Active ? "◌ Обновляется" : "! Частичные результаты")</span></header>
     @if (!Complete) { <div class="document-note">@(Active ? "Эксперимент продолжается. Ниже — уже сохранённые результаты; окончательные выводы появятся после завершения." : "Прогон не завершён полностью. Показаны сохранённые оценки и измерения, без подмены их полным результатом.")</div> }
     <div class="report-kpis">
+        @if (Documents.Indexing is { } indexing)
+        {
+            <div><span>СТРАНИЦ PDF</span><strong>@indexing.Pages</strong><small>Стены, двери и окна</small></div>
+            <div><span>СИМВОЛОВ</span><strong>@indexing.Characters.ToString("N0")</strong><small>Текст после извлечения</small></div>
+            <div><span>РАЗМЕРНОСТЬ ВЕКТОРА</span><strong>@indexing.Dimensions</strong><small>Общая модель LSA</small></div>
+            <div><span>СОХРАНЕНО ИНДЕКСОВ</span><strong>@indexing.Strategies.Count</strong><small>JSON с текстом и векторами</small></div>
+        }
+        else
+        {
         <div><span>ПРОЙДЕНО ПРОВЕРОК</span><strong>@(Documents.Outcomes.Sum(o => o.Total) == 0 ? "Н/д" : $"{Documents.Outcomes.Sum(o => o.Passed)} / {Documents.Outcomes.Sum(o => o.Total)}")</strong><small>С учётом вариантов и повторов</small></div>
         <div><span>ТОКЕНЫ API</span><strong>@(Metrics?.PromptTokens is { } input && Metrics.CompletionTokens is { } output ? (input + output).ToString("N0") : "Н/д")</strong><small>@(Metrics?.PromptTokens is { } p && Metrics.CompletionTokens is { } c ? $"{p:N0} входных · {c:N0} выходных" : "Usage доступен не для всех вызовов")</small></div>
         <div><span>ВРЕМЯ API</span><strong>@(Metrics == null ? "Н/д" : $"{Metrics.TotalApiSeconds:F1} с")</strong><small>@(Metrics?.Calls.ToString() ?? "—") обращений · ошибок API: @(Metrics?.Errors.ToString() ?? "Н/д")</small></div>
         <div><span>РАСЧЁТНАЯ СТОИМОСТЬ</span><strong>@(Metrics?.EstimatedRubles is { } cost ? $"{cost:N4} ₽" : "Н/д")</strong><small>Тарифы прогона: @Run.PricingSnapshot</small></div>
+        }
     </div>
     @if (Documents.Outcomes.Count > 0)
     {

@@ -12,6 +12,7 @@ public sealed class ExperimentDocuments
     public bool IsPreview { get; private set; }
     public bool? ReportComplete { get; private set; }
     public string? ReportText { get; private set; }
+    public Day21IndexBenchmark.Report? Indexing { get; private set; }
     public string? ReportFile { get; private set; }
     public ExperimentConclusion Conclusion { get; private set; } = ExperimentConclusion.Empty;
     public List<Outcome> Outcomes { get; } = [];
@@ -255,6 +256,53 @@ public sealed class ExperimentDocuments
                         $"Проверок пройдено {doc.Outcomes.Sum(o => o.Passed)} из {doc.Outcomes.Sum(o => o.Total)}.",
                         "Эталон составлен по контрольным прогонам. Сборы и выпуск выполнялись по таймерам двух отдельных процессов Web.")
                     : ExperimentConclusion.Create(run.BenchmarkId, view, doc.Outcomes);
+        if (run.BenchmarkId == "day21" && report.ValueKind == JsonValueKind.Object &&
+            report.Deserialize<Day21IndexBenchmark.Report>(FileRunStore.Json) is { } indexing)
+        {
+            doc.Indexing = indexing;
+            var fixedSize = indexing.Strategies.Find(s => s.Strategy == "fixed");
+            var structure = indexing.Strategies.Find(s => s.Strategy == "structure");
+            if (fixedSize != null && structure != null)
+                doc.Conclusion = new($"С разрывом при фиксированной нарезке — {fixedSize.CutChunks} из {fixedSize.Count} чанков, по разделам — {structure.CutChunks} из {structure.Count}.",
+                    $"Без контекста — {fixedSize.WithoutContext} и {structure.WithoutContext} соответственно. Медианный размер — {fixedSize.Median} и {structure.Median} символов.",
+                    $"Сравнение на {indexing.Pages} страницах руководства. Качество поиска по вопросам проверяется отдельно.");
+        }
+        if (run.BenchmarkId == "day22" && report.ValueKind == JsonValueKind.Object &&
+            report.Deserialize<Day22RagBenchmark.Report>(FileRunStore.Json) is { } rag)
+        {
+            doc.Outcomes.Add(new("Без RAG", rag.BaselineCorrect, rag.Rows.Count(r => r.BaselineGrade != null), "Ответы без документов."));
+            doc.Outcomes.Add(new("С RAG", rag.RagCorrect, rag.Rows.Count(r => r.RagGrade != null), "Ответы с фрагментами руководства."));
+            doc.Conclusion = new(Day22RagBenchmark.Summary(rag),
+                "В подробном отчёте приведены ответы, эталоны, выдача и основания оценки.",
+                $"Структурный индекс дня 21, top-{rag.TopK}. Результаты относятся к этому набору вопросов и модели.");
+        }
+        if (run.BenchmarkId == "day23" && report.ValueKind == JsonValueKind.Object &&
+            report.Deserialize<Day23RetrievalBenchmark.Report>(FileRunStore.Json) is { } retrieval && retrieval.Totals.Length > 0)
+        {
+            foreach (var t in retrieval.Totals)
+                doc.Outcomes.Add(new($"{t.Index} · {t.Mode}", t.Found, t.Questions, $"Шум — {t.Noise} из {t.Returned} чанков."));
+            doc.Conclusion = new(Day23RetrievalBenchmark.Best(retrieval), "Полный фрагмент содержит все опорные фразы ответа.",
+                "Места, состав троек и поисковые запросы приведены в подробном отчёте.");
+        }
+        if (run.BenchmarkId == "day24" && report.ValueKind == JsonValueKind.Object &&
+            report.Deserialize<Day24CitationBenchmark.Report>(FileRunStore.Json) is { } cites)
+        {
+            doc.Outcomes.Add(new("Источники и дословные цитаты", cites.WithSourcesAndQuotes, cites.Controls, "Контрольные вопросы с подтверждённым ответом."));
+            doc.Outcomes.Add(new("Полнота цитат", cites.WithAllFacts, cites.Controls, "Покрытие опорных фраз из разметки дня 23."));
+            doc.Outcomes.Add(new("Уточнения на ловушках", cites.TrapsUnknown, cites.TrapsDone, "В корпусе нет ответа на эти вопросы."));
+            doc.Conclusion = new(Day24CitationBenchmark.Summary(cites), $"Опубликовано проверенных цитат — {cites.PublishedQuotes}.",
+                "Страница PDF определяется по положению цитаты. Ответы и результаты проверки каждого источника сохранены в отчёте.");
+        }
+        if (run.BenchmarkId == "day25" && report.ValueKind == JsonValueKind.Object &&
+            report.Deserialize<Day25DialogueBenchmark.Report>(FileRunStore.Json) is { } dialogue)
+        {
+            int followups = dialogue.Followups().Count();
+            doc.Outcomes.Add(new("Исходные уточнения", dialogue.OriginalHits, followups, "Эталонный раздел среди первых трёх."));
+            doc.Outcomes.Add(new("После восстановления темы", dialogue.RestoredHits, followups, "Тот же индекс и реранкинг."));
+            doc.Outcomes.Add(new("Ответ с ожидаемым фактом", dialogue.Facts, dialogue.Dialogues.Sum(d => d.Steps.Count), "Проверенная цитата из ожидаемого раздела."));
+            doc.Conclusion = new(Day25DialogueBenchmark.Summary(dialogue), "В отчёте приведены реплики, поисковые запросы и страницы руководства.",
+                "Проверка удержания задачи учитывает цель, ограничения и ответ на последний вопрос.");
+        }
         return doc;
     }
 }

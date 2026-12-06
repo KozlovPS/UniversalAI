@@ -13,6 +13,10 @@ public class ChatMessage
     [JsonPropertyName("content")]
     public string Content { get; set; } = "";
 
+    [JsonPropertyName("retrieval_question")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RetrievalQuestion { get; set; }
+
     [JsonPropertyName("tool_calls")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<ChatToolCall>? ToolCalls { get; set; }
