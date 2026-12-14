@@ -1,5 +1,6 @@
 @page "/experiments/{BenchmarkId}"
 @using UniversalAI.Benchmarks
+@using UniversalAI.Providers.Local
 @rendermode InteractiveServer
 @inject BenchmarkRegistry Registry
 @inject BenchmarkQueue Queue
@@ -19,7 +20,7 @@
                 <h2>Запуск эксперимента</h2>
                 @if (_definition.Id == "day8")
                 {
-                    <label>Окно контекста выбранной модели, токенов<input type="number" min="1024" max="2000000" @bind="_contextWindow" disabled="@_busy" /></label>
+                    <label>Окно контекста выбранной модели, токенов<input type="number" min="1024" max="2000000" @bind="_contextWindow" disabled="@(_busy || IsManaged)" /></label>
                     <p class="muted">Укажите реальное окно выбранной модели. Эксперимент отправит вход длиннее этого окна и покажет фактическую ошибку провайдера. Это размер входного сценария; лимит ответа не задаётся.</p>
                 }
                 @if (FromRun != null) { <p class="muted">Настройки скопированы из выбранного прогона. Будет создан новый запуск.</p> }
@@ -32,12 +33,38 @@
                 {
                     <p class="callout">@Day21IndexBenchmark.Method</p>
                 }
+                else if (_definition.Id == "day30")
+                {
+                    <p class="callout">Qwen3 4B и серверный ProxyAPI · 20 запросов</p>
+                    <a href="/hybrid">Открыть гибридного помощника</a>
+                }
+                else if (_definition.Id == "day29")
+                {
+                    <p class="callout">Две модели Qwen · Q4 и Q8 · 60 локальных запросов</p>
+                    <p class="muted">Перед первым запуском подготовьте веса Q8 с помощью <code>scripts/Prepare-Day26Runtime.ps1 -Qwen 9B-Q8</code>.</p>
+                }
+                else if (_definition.Id == "day28")
+                {
+                    <p class="callout">Qwen3.5 9B · локальный индекс Revit дня 21</p>
+                    <p class="muted">10 вопросов и 5 ловушек в двух режимах. Для сравнения используются сохранённые ответы DeepSeek на те же вопросы.</p>
+                }
+                else if (_definition.Id == "day27")
+                {
+                    <p class="callout">Telegram-чат · Qwen3.5 9B · llama.cpp на CPU</p>
+                    <p class="muted">Если настроен токен, бот запускается вместе с сервером. В отчёт эксперимента попадают только тестовые сообщения.</p>
+                }
+                else if (_definition.Id == "day26")
+                {
+                    <p class="callout">@Day26HardwareBenchmark.Models · llama.cpp на CPU</p>
+                    <p class="muted">С каждой главой рассказ становится длиннее. Обе модели получат одинаковые главы и новый вопрос о событиях каждой из них. Сравним время чтения.</p>
+                    <details class="evidence-details"><summary>Подготовка моделей перед первым запуском</summary><p>На компьютере сервера запустите <code>scripts/Prepare-Day26Runtime.ps1</code>.</p></details>
+                }
                 else
                 {
                     <p class="callout">Просмотр задания и сценария бесплатный: обращений к модели нет. Запуск начнётся только по кнопке ниже.</p>
                     <label>Подключение<select @bind="_provider" @bind:after="SelectProvider" disabled="@_busy">@foreach (var p in _providers) { <option value="@p.Id">@p.Name</option> }</select></label>
                 }
-                @if (_definition.HasModel) { <label>Модель<input @bind="_model" disabled="@(_busy || _provider == "lsa")" /></label> }
+                @if (_definition.HasModel) { <label>Модель<input @bind="_model" disabled="@(_busy || _provider == "lsa" || IsManaged)" /></label> }
                 @if (_definition.Id == "day23") { <p class="muted">@(_provider == "lsa" ? "Переформулировка выполняется локальной моделью дня 21." : "Модель получит десять вопросов одним запросом для переформулировки.")</p> }
                 @if (_definition.HasReasoning) { <label>Максимальный reasoning<input @bind="_effort" placeholder="Автоматически по профилю модели" disabled="@_busy" /></label> }
                 @if (_definition.HasMemory)
@@ -46,8 +73,8 @@
                     <label class="check"><input type="checkbox" @bind="_generate" disabled="@_busy" /> Создать новый общий диалог</label>
                     <label class="check"><input type="checkbox" @bind="_branches" disabled="@_busy" /> Проверять независимые ветки</label>
                 }
-                <p class="muted">@(_definition.Id is "day18" or "day21" || _provider == "lsa" ? "" : "Вызовы модели могут быть платными. ")После запуска работа продолжится на сервере, даже если закрыть страницу.</p>
-                <button disabled="@(!RendererInfo.IsInteractive || _busy || (_definition.Id is not ("day18" or "day21") && _providers.Count == 0) || (_definition.HasModel && string.IsNullOrWhiteSpace(_model)))" @onclick="Submit">@(_busy ? "Запускаем…" : "Запустить эксперимент")</button>
+                <p class="muted">@(_definition.Id is "day18" or "day21" or "day26" or "day27" or "day28" or "day29" || _provider == "lsa" || IsManaged ? "" : "Вызовы модели могут быть платными. ")После запуска работа продолжится на сервере, даже если закрыть страницу.</p>
+                <button disabled="@(!RendererInfo.IsInteractive || _busy || (_definition.Id is not ("day18" or "day21" or "day26" or "day27" or "day28" or "day29") && _providers.Count == 0) || (_definition.HasModel && string.IsNullOrWhiteSpace(_model)))" @onclick="Submit">@(_busy ? "Запускаем…" : "Запустить эксперимент")</button>
             </section>
         </LabRibbonSidebar>
         <section class="panel experiment-preview-content">
@@ -71,6 +98,7 @@
     private int _keep = 6, _batch = 10, _contextWindow = 128000;
     private bool _generate, _branches = true, _busy;
     private string? _error;
+    private bool IsManaged => _providers.Any(p => p.Id == _provider && p.Type == LlamaCppProvider.ProviderType);
     protected override async Task OnParametersSetAsync()
     {
         _error = null; _definition = null; _tab = "lesson";
@@ -78,7 +106,9 @@
         {
             _definition = Registry.Get(BenchmarkId).Definition;
             _documents = ExperimentDocuments.Preview(_definition);
-            _providers = (await Workspace.ProvidersAsync()).Where(p => p.Type == "OpenAICompatible").ToList();
+            _providers = (await Workspace.ProvidersAsync()).Where(p => p.Type == "OpenAICompatible" ||
+                (p.Type == LlamaCppProvider.ProviderType && _definition.Id is not ("day3" or "day5"))).ToList();
+            if (_definition.Id == "day30") _providers = _providers.Where(p => p.Id == "proxyapi").ToList();
             _provider = _providers.FirstOrDefault(p => p.Id == "proxyapi")?.Id ?? _providers.FirstOrDefault()?.Id ?? "";
             if (_definition.Id == "day23")
             {
@@ -104,6 +134,7 @@
     private void SelectProvider()
     {
         _model = _providers.FirstOrDefault(p => p.Id == _provider)?.DefaultModel ?? "";
+        if (_definition?.Id == "day8" && IsManaged) _contextWindow = LlamaCppProvider.ContextWindow;
         if (_provider == "proxyapi" && _definition?.Id is "day2" or "day4" or "day8" or "day9" or "day10") _model = "openai/gpt-4o-mini";
     }
     private async Task Submit()

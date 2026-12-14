@@ -47,7 +47,7 @@
                     <h3>@profile.Name</h3>
                     <p class="muted">@(profile.Type == "OpenAICompatible" ? "OpenAI-compatible" : profile.Type)</p>
                     <dl>
-                        <dt>Сервер</dt><dd><code>@profile.BaseUrl</code></dd>
+                        <dt>Сервер</dt><dd>@if (profile.Type == UniversalAI.Providers.Local.LlamaCppProvider.ProviderType) { <span>Локально на сервере UniversalAI · запуск при запросе</span> } else { <code>@profile.BaseUrl</code> }</dd>
                         <dt>Модель по умолчанию</dt><dd>@profile.DefaultModel</dd>
                         <dt>Инструменты</dt><dd>@(profile.SupportsTools ? "Включены профилем" : "Отключены профилем")</dd>
                     </dl>

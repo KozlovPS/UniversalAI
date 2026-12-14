@@ -22,6 +22,7 @@ $start.ArgumentList.Add('--urls')
 $start.ArgumentList.Add("http://127.0.0.1:$Port")
 $start.Environment['ASPNETCORE_ENVIRONMENT'] = 'Production'
 $start.Environment['UNIVERSALAI_DATA_DIR'] = $checkDirectory
+$start.Environment['UNIVERSALAI_Telegram__AutoStart'] = 'false'
 $start.Environment['UNIVERSALAI_SERVER_TOKEN'] = 'day11-test-only'
 $start.Environment['UNIVERSALAI_Logging__EventLog__LogLevel__Default'] = 'None'
 $process = [Diagnostics.Process]::Start($start)

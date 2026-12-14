@@ -1,0 +1,37 @@
+<div class="speech speech-assistant reveal-enter">
+    <span class="speaker-avatar" aria-hidden="true">AI</span>
+    <div class="rag-answer">
+        <span class="speaker-label">Ответ Qwen · @Rag.Mode</span>
+        @if (Rag.Unknown)
+        {
+            <div class="speech-text">@(Rag.Reply?.Text ?? "Не знаю. В переданных разделах нет достаточного подтверждения.")</div>
+        }
+        else if (Rag.Quotes.Length == 0)
+        {
+            <p class="evidence-notice">Не удалось прочитать цитаты. Исходный ответ доступен в контексте запроса.</p>
+        }
+        else
+        {
+            @foreach (var quote in Rag.Quotes)
+            {
+                var index = Array.FindIndex(Rag.Sources, s => s.ChunkId == quote.ChunkId && s.SourceFile == quote.Source);
+                <figure>
+                    <blockquote class="speech-text">@quote.Text</blockquote>
+                    <figcaption>
+                        @if (index >= 0)
+                        {
+                            <span>Источник @(index + 1) · @Rag.Sources[index].Section</span>
+                        }
+                        else { <span>Источник вне выдачи · @quote.ChunkId</span> }
+                        @if (quote.Pages != null) { <span>Стр. @quote.Pages PDF</span> }
+                        <div class="rag-file">@quote.Source</div>
+                    </figcaption>
+                </figure>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RagExchange Rag { get; set; } = default!;
+}

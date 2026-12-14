@@ -2,7 +2,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<section class="experiment-screen @(_recording ? "is-recording" : "")" style="--console-font:@(_fontSize)px" @ref="_screen" aria-label="Демонстрационный экран эксперимента">
+<section class="experiment-screen @(_recording ? "is-recording" : "")" data-benchmark="@Run.BenchmarkId" style="--console-font:@(_fontSize)px" @ref="_screen" aria-label="Демонстрационный экран эксперимента">
     <header class="screen-heading">
         <div class="screen-identity">
             <div class="screen-kicker">@(Run.BenchmarkId.StartsWith("day", StringComparison.OrdinalIgnoreCase) && int.TryParse(Run.BenchmarkId.AsSpan(3), out var day) ? $"День {day}" : Run.BenchmarkId.ToUpperInvariant())</div>
@@ -63,7 +63,11 @@
             }
             else
             {
-                @if (Run.BenchmarkId != "day21" && Data.Calls.Count == 0 && !string.IsNullOrWhiteSpace(Log)) { <div class="evidence-notice">Структурированные запросы ещё не записаны или отсутствуют в этом архиве. <button class="text-button" @onclick="() => SetView(false)">Открыть полный исходный журнал →</button></div> }
+                @if (Run.BenchmarkId is "day26" or "day28" && Active && Data.Calls.Count == 0)
+                {
+                    <div class="evidence-notice">Загружаем Qwen. Первый вопрос появится после загрузки модели.</div>
+                }
+                else if (Run.BenchmarkId != "day21" && Data.Calls.Count == 0 && !string.IsNullOrWhiteSpace(Log)) { <div class="evidence-notice">Структурированные запросы ещё не записаны или отсутствуют в этом архиве. <button class="text-button" @onclick="() => SetView(false)">Открыть полный исходный журнал →</button></div> }
                 <ExperimentWorkbench @key="Run.Id" Data="Data" Playback="_playback" Search="@_search" Follow="_follow" Active="Active"
                                      LaunchAction="LaunchAction" RunId="@Run.Id" FailedStageId="@OrchestrationFailure?.StageId" />
             }
@@ -137,7 +141,7 @@
     private string TabClass(string name) => _tab == name ? "is-selected" : "";
     protected override void OnParametersSet()
     {
-        if (_runId != Run.Id) { _runId = Run.Id; _recording = StartRecording; _tab = "log"; _search = ""; _source = ""; _lines.Clear(); _follow = true; _structured = Run.BenchmarkId != "day21"; _playback = new(); }
+        if (_runId != Run.Id) { _runId = Run.Id; _recording = StartRecording; _tab = "log"; _search = ""; _source = ""; _lines.Clear(); _follow = true; _structured = Run.BenchmarkId is not ("day21" or "day27" or "day29" or "day30"); _playback = new(); }
         if (_source == Log) return;
         _source = Log;
         _lines = Log.Replace("\r\n", "\n").Split('\n').Select((text, index) => new Line(index + 1, text, Readable(text), Classify(text))).ToList();

@@ -65,6 +65,9 @@ public sealed class ExperimentPlayback
     public double DwellSeconds => Phase switch
     {
         Reveal.Stage => 1.4,
+        Reveal.Question when Current?.Rag is { } rag => Math.Clamp(4 + rag.TextLength / 205.0, 5, 45),
+        Reveal.Question when Current?.Reading is { IsShort: false } reading =>
+            Math.Clamp(3 + reading.Added.Length / 165.0, 4, 24),
         Reveal.Question => 1.0,
         Reveal.Answer => Math.Clamp(1.8 + (Current?.Response?.Content.Length ?? 0) / 45.0, 2.4, 9),
         _ => 1.3

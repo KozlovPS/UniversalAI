@@ -259,6 +259,44 @@ public static class BenchmarkMaterialsCatalog
                 Day13TaskStateBenchmark.Probes.Select((p, i) => new ExperimentMaterialItem($"{i + 1}. {p.Group}", p.Input,
                     $"Разрешено={p.Allowed}; этап={p.Stage}; пауза={p.Paused}; намерение={p.RequestedAction}")).ToList()));
         }
+        if (definition.Id == "day30")
+        {
+            materials = materials with { Plan = [.. Day30HybridBenchmark.Plan] };
+            materials.Groups.Add(new("20 контрольных вопросов", "Синтетические данные. Последние три вопроса при отключённом маршруте.",
+                Day30HybridBenchmark.Questions.Select(p => new ExperimentMaterialItem(p.Id, p.Text, $"{p.ExpectedRoute} · {p.ExpectedFact}")).ToList()));
+        }
+        if (definition.Id == "day29")
+        {
+            materials = materials with { Plan = [.. Day29OptimizationBenchmark.Plan] };
+            materials.Groups.Add(new("Конфигурации", "По десять запросов на вариант", Day29OptimizationBenchmark.Variants.Select(v =>
+                new ExperimentMaterialItem(v.Id, $"{v.Model} · {v.Window} · {v.Template}", Indexing.NumberedRevitAnswer.Prompt(v.Template))).ToList()));
+            materials.Groups.Add(new("Контрольные вопросы", Indexing.RevitManualIndex.Source,
+                Day22RagBenchmark.Questions.Select(p => new ExperimentMaterialItem(p.Id, p.Question, p.Expected)).ToList()));
+        }
+        if (definition.Id == "day28")
+        {
+            materials = materials with { Plan = [.. Day28LocalRagBenchmark.Plan] };
+            materials.Groups.Add(new("10 контрольных вопросов и 5 ловушек", Indexing.RevitManualIndex.Source,
+                Day28LocalRagBenchmark.Probes.Select(p => new ExperimentMaterialItem(p.Id, p.Question, p.Expected)).ToList()));
+        }
+        if (definition.Id == "day27")
+        {
+            materials = materials with { Plan = [.. Day27TelegramBenchmark.Plan] };
+            materials.Groups.Add(new("Входные сообщения", "Локальная Qwen3.5 9B через llama.cpp. Контрольный транспорт Telegram.",
+                [new("Первый обмен", Day27TelegramBenchmark.First, "4817"), new("Отмена и обрыв", Day27TelegramBenchmark.Long),
+                 new("Продолжение диалога", Day27TelegramBenchmark.Recall, "4817")]));
+        }
+        if (definition.Id == "day26")
+        {
+            materials = materials with { Plan = [.. Day26HardwareBenchmark.Plan] };
+            materials.Groups.Add(new("Запросы к моделям", "Повтор нужен для измерения скорости после загрузки модели.",
+                [new("Первый запрос и повтор", Day26HardwareBenchmark.SimplePrompt, "Париж"),
+                 new("Расчёт", Day26HardwareBenchmark.CalculationPrompt, "16")]));
+            materials.Groups.Add(new("История Лены", "К каждому фрагменту добавляем весь предыдущий рассказ. Предыдущие вопросы и ответы в следующий запрос не входят.",
+                Day26Story.Parts.Select(p => new ExperimentMaterialItem(p.Title, $"{p.Text}\n\n{p.Question} {Day26Story.Instruction}", p.Answer)).ToList()));
+            materials.Groups.Add(new("Проверка предела", "Четыре копии рассказа до последней прочитанной главы и один вопрос.",
+                [new("Запрос за пределами окна", $"{Day26Story.LimitQuestion} {Day26Story.Instruction}", "Отказ по длине текста")]));
+        }
         if (CourseAssignments.Find(definition.Id) is { } assignment)
             materials = materials with { Title = assignment.Title, Assignment = assignment.Text,
                 AssignmentSource = $"{CourseAssignments.Snapshot.Source} · День {assignment.Day} · полный текст от {CourseAssignments.Snapshot.ReadOn} · SHA256 {assignment.Sha256}" };

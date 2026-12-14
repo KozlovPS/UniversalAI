@@ -19,6 +19,21 @@ using UniversalAI.Providers.OpenAICompatible;
 using UniversalAI.Services;
 using UniversalAI.Services.Providers;
 
+if (args is ["--verify-day27-owner"] or ["--hold-day27-model"])
+{
+    await TelegramChatChecks.CheckOwnerAsync(args[0]);
+    return;
+}
+if (args is ["--verify-day27-warm"])
+{
+    await TelegramChatChecks.CheckWarmAsync(Directory.CreateTempSubdirectory("day27-warm-").FullName);
+    return;
+}
+if (args is ["--check-telegram"])
+{
+    await TelegramChatChecks.RunAsync(Directory.CreateTempSubdirectory("day27-telegram-").FullName);
+    return;
+}
 if (args.FirstOrDefault() == "--serve-fake")
 {
     var builder = WebApplication.CreateBuilder(args[1..]);
@@ -311,6 +326,7 @@ await Day16Checks.RunAsync(root);
 await Day17Checks.RunAsync(root);
 await Day19ChatChecks.RunAsync(root);
 await CourseChecks.RunAsync(root);
+await TelegramChatChecks.RunAsync(root);
 await ConversationModuleChecks.RunAsync(root);
 await SnapshotFileChecks.RunAsync(root);
 await ExperimentPresentationChecks.RunAsync(root);

@@ -1,0 +1,75 @@
+@page "/hybrid"
+@rendermode InteractiveServer
+@implements IDisposable
+@using UniversalAI.Services.Hybrid
+@using UniversalAI.Services.Providers
+@inject ProviderCatalog Profiles
+@inject IProviderFactory Providers
+@inject IHttpClientFactory Clients
+
+<PageTitle>Гибридный помощник — UniversalAI</PageTitle>
+<div class="page-heading"><div><h1>Гибридный помощник</h1>
+    <p class="muted">Qwen отвечает на компьютере сервера. Для публичного вопроса можно разрешить проверку в облаке. Каждый вопрос обрабатывается отдельно.</p>
+</div></div>
+<section class="panel stack">
+    <p role="status"><strong>@Mode</strong></p>
+    <label class="check"><input type="checkbox" @bind="_offline" @bind:after="Refresh" disabled="@_busy" /> Работать офлайн</label>
+    <label>Вопрос<textarea rows="4" @bind="_input" @bind:event="oninput" disabled="@_busy"></textarea></label>
+    <label class="check"><input type="checkbox" @bind="_public" disabled="@(_busy || _offline)" /> Разрешаю отправить этот вопрос в облако для проверки</label>
+    <button @onclick="Send" disabled="@(_busy || string.IsNullOrWhiteSpace(_input) || !RendererInfo.IsInteractive)">@(_busy ? "Готовится ответ…" : "Отправить")</button>
+    @if (_error != null) { <p class="alert" role="alert">@_error</p> }
+</section>
+@foreach (var turn in _turns.AsEnumerable().Reverse())
+{
+    <article class="panel stack">
+        <h2>@turn.Reply.Route</h2><p>@turn.Question</p>
+        <p style="white-space:pre-wrap">@turn.Reply.Answer</p>
+        <p class="muted">@turn.Reply.Reason @turn.Reply.LocalError @turn.Reply.CloudError</p>
+    </article>
+}
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private readonly List<(string Question, HybridReply Reply)> _turns = [];
+    private string _input = "";
+    private string? _error;
+    private bool _busy, _offline, _public;
+    private bool? _connected;
+    private string Mode => _offline || _connected == false ? "Офлайн · только Qwen" :
+        !_public || HybridRouter.IsPrivate(_input) ? "Приватно · только Qwen" : "Автоматически · Qwen и ProxyAPI";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) { await Refresh(); if (!_stop.IsCancellationRequested) StateHasChanged(); }
+    }
+    private async Task<bool> Reachable(CancellationToken ct)
+    {
+        using var http = Clients.CreateClient("ai");
+        bool available = await HybridRouter.IsReachableAsync(http, Profiles.Get("proxyapi").BaseUrl, ct);
+        _connected = available;
+        return available;
+    }
+    private async Task Refresh()
+    {
+        if (_offline) { _public = false; return; }
+        try { await Reachable(_stop.Token); } catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+    }
+    private async Task Send()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_input)) return;
+        _busy = true; _error = null;
+        try
+        {
+            var profile = Profiles.Get("proxyapi");
+            var router = new HybridRouter(Providers.Create(Profiles.Get("qwen3-4b")), () => Providers.Create(profile), profile.DefaultModel, Reachable);
+            var question = _input.Trim();
+            var reply = await router.AskAsync(question, _public, _offline, _stop.Token);
+            _turns.Add((question, reply));
+            _error = reply.Answer.Length == 0 ? "Не удалось получить ответ. Подробности указаны под вопросом." : null;
+            _public = false; _input = "";
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+    public void Dispose() { _stop.Cancel(); _stop.Dispose(); }
+}

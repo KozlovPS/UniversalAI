@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using UniversalAI.Core.Capabilities;
 using UniversalAI.Providers;
 using UniversalAI.Providers.GigaChat;
+using UniversalAI.Providers.Local;
 using UniversalAI.Providers.OpenAICompatible;
 
 namespace UniversalAI.Services.Providers;
@@ -17,6 +18,13 @@ public sealed class ProviderProfile
     public bool RequireApiKey { get; set; } = true;
     public bool SupportsTools { get; set; } = true;
     public ModelCapabilities? ModelCapabilities { get; set; }
+
+    public string ResolveModel(string? requested)
+    {
+        if (Type == LlamaCppProvider.ProviderType && requested != null && requested != DefaultModel)
+            throw new ArgumentException($"Для подключения {Name} выберите модель {DefaultModel}.");
+        return requested ?? DefaultModel;
+    }
 }
 
 /// <summary>Profiles describe cloud or local endpoints without storing API keys.</summary>
@@ -35,7 +43,7 @@ public sealed class ProviderCatalog
         {
             if (string.IsNullOrWhiteSpace(profile.Id) || string.IsNullOrWhiteSpace(profile.DefaultModel))
                 throw new InvalidOperationException("Профиль требует Id и DefaultModel.");
-            ValidateEndpoint(profile.BaseUrl);
+            if (profile.Type != LlamaCppProvider.ProviderType) ValidateEndpoint(profile.BaseUrl);
         }
         DefaultId = configuration["Providers:Default"] ?? Profiles[0].Id;
         _ = Get(DefaultId);
@@ -57,13 +65,16 @@ public interface IProviderFactory
     IAIProvider Create(ProviderProfile profile);
 }
 
-public sealed class ProviderFactory(IHttpClientFactory clients) : IProviderFactory
+public sealed class ProviderFactory(IHttpClientFactory clients) : IProviderFactory, IDisposable
 {
+    // Both GGUF models share the host RAM. Load only one chat model at a time.
+    private readonly SemaphoreSlim _localSlot = new(1, 1);
     // GigaChatProvider owns a synchronized OAuth cache, so reuse it across operations.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IAIProvider> _giga = new();
 
     public IAIProvider Create(ProviderProfile profile)
     {
+        if (profile.Type == LlamaCppProvider.ProviderType) return new LlamaCppProvider(profile, _localSlot);
         if (profile.Type == "GigaChat")
             return _giga.GetOrAdd(profile.Id, _ => new GigaChatProvider(clients.CreateClient("ai"), new GigaChatOptions
             {
@@ -79,4 +90,6 @@ public sealed class ProviderFactory(IHttpClientFactory clients) : IProviderFacto
             ModelCapabilities = profile.ModelCapabilities
         });
     }
+
+    public void Dispose() => _localSlot.Dispose();
 }

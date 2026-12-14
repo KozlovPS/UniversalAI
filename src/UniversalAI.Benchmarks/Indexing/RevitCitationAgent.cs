@@ -1,4 +1,5 @@
 using UniversalAI.Core;
+using UniversalAI.Providers.Local;
 using UniversalAI.Services;
 using UniversalAI.Services.Agents;
 using UniversalAI.Services.Providers;
@@ -24,6 +25,8 @@ public sealed class RevitCitationAgent(ConversationService conversations, IProvi
         {
             var provider = await providers.GetProviderForConversationAsync(conversationId, cancellationToken);
             providerName = provider.Name;
+            bool local = provider is LlamaCppProvider;
+            if (local) hits = LocalCitedRag.Compact(hits);
             var request = RevitCitedAnswer.Request(c.Model, content, hits);
             request.Temperature = c.Temperature;
             request.MaxTokens = c.MaxTokens;
@@ -33,11 +36,14 @@ public sealed class RevitCitationAgent(ConversationService conversations, IProvi
             request.Seed = c.Seed;
             request.ReasoningEffort = c.ReasoningEffort;
             request.ReasoningBudgetTokens = c.ReasoningBudgetTokens;
-            estimated = TokenUsageCalculator.EstimateRequest(request);
-            response = await provider.SendMessageAsync(request, cancellationToken);
-            calls.Add(new(1, response.FinishReason, response.PromptTokens, response.CompletionTokens, response.TotalTokens, [])
-                { EstimatedPromptTokens = estimated });
-            answer = RevitCitedAnswer.Validate(response.Content, hits);
+            if (local)
+                answer = await LocalCitedRag.AskAsync(provider, request, hits, (sent, result, _) => Observe(sent, result), cancellationToken);
+            else
+            {
+                var result = await provider.SendMessageAsync(request, cancellationToken);
+                Observe(request, result);
+                answer = RevitCitedAnswer.Validate(result.Content, hits);
+            }
         }
         response.Content = answer.Text;
         bool hasUsage = response.PromptTokens > 0 || response.CompletionTokens > 0;
@@ -48,5 +54,17 @@ public sealed class RevitCitationAgent(ConversationService conversations, IProvi
         await conversations.SaveMessagesAsync(conversationId, saved, cancellationToken);
         return new AgentTurnResult(providerName, c.Model, response, 0, calls) { TokenUsage = TokenUsageCalculator.CreateTurnUsage(
             c.Model, content, history, [.. history, .. saved], estimated, response.PromptTokens, response.CompletionTokens, response.TotalTokens) };
+
+        void Observe(ChatRequest request, ChatResult result)
+        {
+            int input = TokenUsageCalculator.EstimateRequest(request);
+            estimated += input;
+            response.FinishReason = result.FinishReason;
+            response.PromptTokens += result.PromptTokens;
+            response.CompletionTokens += result.CompletionTokens;
+            response.TotalTokens += result.TotalTokens;
+            calls.Add(new(calls.Count + 1, result.FinishReason, result.PromptTokens, result.CompletionTokens, result.TotalTokens, [])
+                { EstimatedPromptTokens = input });
+        }
     }
 }

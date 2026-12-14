@@ -28,10 +28,10 @@ internal static class CourseChecks
         services.AddSingleton<IProviderFactory>(new Factory(fake));
         await using var sp = services.BuildServiceProvider();
         var registry = sp.GetRequiredService<BenchmarkRegistry>();
-        Check(registry.List().Select(d => d.Id).SequenceEqual(Enumerable.Range(1, 25).Select(n => "day" + n)),
-            "Каталог/API: ровно day1–day25 в числовом порядке (day9 перед day10)");
-        Check(CourseAssignments.Snapshot.Assignments.Select(a => a.Day).SequenceEqual(Enumerable.Range(1, 25)),
-            "Снимок DAYS.md хранит все 25 опубликованных заданий");
+        Check(registry.List().Select(d => d.Id).SequenceEqual(Enumerable.Range(1, 30).Select(n => "day" + n)),
+            "Каталог/API: ровно day1–day30 в числовом порядке (day9 перед day10)");
+        Check(CourseAssignments.Snapshot.Assignments.Select(a => a.Day).SequenceEqual(Enumerable.Range(1, 30)),
+            "Снимок DAYS.md хранит все 30 опубликованных заданий");
         foreach (var assignment in CourseAssignments.Snapshot.Assignments)
         {
             string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(assignment.Text))).ToLowerInvariant();
@@ -40,14 +40,18 @@ internal static class CourseChecks
         }
         Check(registry.List().All(d => BenchmarkMaterialsCatalog.Create(d).Assignment == CourseAssignments.Find(d.Id)!.Text),
             "У всех исполняемых бенчмарков показывается полный текст источника");
-        Check(CourseAssignments.Find("day26") == null, "Дни без исходных условий не выдумываются");
+        Check(CourseAssignments.Find("day31") == null, "Дни без исходных условий не выдумываются");
         var sorted = new BenchmarkRegistry(new[] { "other", "day10", "day2", "day1", "day9" }.Select(id =>
             new DayBenchmark(new(id, id, "", true), (_, _) => Task.FromResult(0))));
         Check(sorted.List().Select(d => d.Id).SequenceEqual(["day1", "day2", "day9", "day10", "other"]), "Сортировка независима от порядка DI-регистрации");
 
         var runner = sp.GetRequiredService<BenchmarkRunner>(); var store = sp.GetRequiredService<FileRunStore>();
+        await CheckDay26Async(root, runner, store, registry);
         await Day21Checks.RunAsync(runner, store);
         Day24Checks.Run();
+        await Day28Checks.RunAsync();
+        Day29Checks.Run();
+        await Day30Checks.RunAsync();
         var retrievalRun = await runner.ExecuteAsync(await runner.CreateAsync("day23", new() { ProviderId = "ollama", Model = "fake-rewrite" }));
         Check(retrievalRun.Status == RunStatus.Completed && retrievalRun.CompletedCalls == 1, "day23: один пакетный вызов для десяти переформулировок");
         var retrieval = JsonSerializer.Deserialize<Day23RetrievalBenchmark.Report>(await SnapshotFile.ReadAllTextAsync(
@@ -108,6 +112,71 @@ internal static class CourseChecks
         }
         Check(checkedRequests > 0, $"Проверены {checkedRequests} фактических запросов прогонов: лимиты отсутствуют вне day2");
     }
+    private static async Task CheckDay26Async(string root, BenchmarkRunner runner, FileRunStore store, BenchmarkRegistry registry)
+    {
+        const string overflow = """{"error":{"type":"exceed_context_size_error"}}""";
+        Check(Day26HardwareBenchmark.IsContextRejection(400, overflow) &&
+            !Day26HardwareBenchmark.IsContextRejection(500, overflow) &&
+            !Day26HardwareBenchmark.IsContextRejection(400, """{"error":{"type":"invalid_request_error"}}""") &&
+            !Day26HardwareBenchmark.IsContextRejection(400, "invalid response"),
+            "Day26: переполнение подтверждается типом ошибки локального сервера");
+        static ChatRequest Request(string text) => new() { Model = "qwen", Messages = [new() { Role = "user", Content = text }] };
+        var materials = BenchmarkMaterialsCatalog.Create(registry.Get("day26").Definition);
+        var story = Day26Story.Prompt(0);
+        var longer = Day26Story.Prompt(1024);
+        var questions = new HashSet<string>();
+        ReadingProbe? previousPart = null;
+        var chapters = materials.Groups.Single(group => group.Title == "История Лены").Items;
+        foreach (var part in Day26Story.Parts)
+        {
+            string prompt = Day26Story.Prompt(part.Window);
+            var probe = ReadingProbe.From(Request(prompt), 1, null, previousPart)!;
+            Check(probe.Previous == (previousPart?.Story ?? "") && probe.Added == part.Text.ReplaceLineEndings("\n") &&
+                probe.Story == string.Join("\n\n", new[] { probe.Previous, probe.Added }.Where(t => t.Length > 0)) &&
+                probe.Question == part.Question && questions.Add(probe.Question) &&
+                prompt == $"{probe.Story}\n\n{probe.Question} {probe.Instruction}" &&
+                chapters.Single(i => i.Label == part.Title).Expected == part.Answer,
+                $"Day26: полный текст, новая глава и отдельный вопрос — {part.Title}");
+            previousPart = probe;
+        }
+        var repeated = story.Replace("\n\n", "\n\nВ читальном зале было тихо.\n\n", StringComparison.Ordinal);
+        var older = ReadingProbe.From(Request(repeated), 2, null, ReadingProbe.From(Request(story), 1, null));
+        Check(older?.Added == "В читальном зале было тихо." && older.Change.Contains("всего 1") &&
+            Day26Story.Prompt(4096, overflow: true).Split(Day26Story.Opening).Length == 5,
+            "Day26: виден добавленный текст прежних записей и отдельная проверка переполнения");
+        const string old = "Read the inventory report.\nBox 1 contains paper, pencils and envelopes for the office.\n" +
+            "The final box contains a green folder. What colour is the folder in the final box? Answer in one sentence.";
+        var archive = Request(old);
+        Check(ReadingProbe.From(Request(story), 1, null) is { IsShort: true, Question: "Какого цвета папка у Лены?" } &&
+            ReadingProbe.From(Request(longer), 2, null) is { IsShort: false, Sample: null } &&
+            ReadingProbe.From(archive, 6, null) is { IsShort: false, Question: "What colour is the folder in the final box?" } &&
+            archive.Messages.Single().Content == old && ReadingProbe.From(Request("Сколько карандашей осталось?"), 3, null) == null,
+            "Day26: журнал показывает новый рассказ и старую ведомость, сохраняя исходные запросы");
+        var report = new Day26HardwareBenchmark.Report();
+        Day26HardwareBenchmark.Sample baseline = new("qwen", 1024, "Короткий вход", 0, 0, 0, 0, 200, 40, 12, 340, null, null, "Зелёная", null, "");
+        report.Rows.Add(baseline with { Model = "other", PromptMs = 820 });
+        report.Rows.Add(baseline);
+        report.Rows.Add(baseline with { Stage = "Переполнение", PromptMs = null, HttpStatus = 400, RawResponse = overflow });
+        Check(ReadingProbe.From(Request(longer), 3, report) is { ShortMs: 340, Rejected: true } &&
+            ReadingProbe.From(Request(longer), 4, report) is { ShortMs: 340, Sample: null, Rejected: false },
+            "Day26: сравнение учитывает короткий текст той же модели и отличает ожидаемый отказ от ожидания ответа");
+        string? previous = Environment.GetEnvironmentVariable(Day26HardwareBenchmark.RuntimeVariable);
+        Environment.SetEnvironmentVariable(Day26HardwareBenchmark.RuntimeVariable, Path.Combine(root, "unprepared-day26"));
+        try
+        {
+            var run = await runner.ExecuteAsync(await runner.CreateAsync("day26", new BenchmarkSettings()));
+            var files = await store.ArtifactsAsync(run.Id);
+            var data = await ExperimentViewData.LoadAsync(store, run, files, default);
+            var docs = await ExperimentDocuments.LoadAsync(store, run, registry.Get("day26").Definition, files, data, default);
+            Check(run.Status == RunStatus.Failed && run.Provider.Type == "Local" && run.CompletedCalls == 0 &&
+                run.Model == Day26HardwareBenchmark.Models && docs.Hardware is { Completed: false, Rows.Count: 0 } &&
+                docs.Conclusion.Finding.Contains("Prepare-Day26Runtime.ps1") &&
+                docs.Materials.Assignment == CourseAssignments.Find("day26")!.Text,
+                "Day26: без рантайма сохраняется исходное задание и частичный отчёт с причиной, облачных вызовов нет");
+        }
+        finally { Environment.SetEnvironmentVariable(Day26HardwareBenchmark.RuntimeVariable, previous); }
+    }
+
     private static async Task CheckWireAsync()
     {
         var handler = new WireHandler();

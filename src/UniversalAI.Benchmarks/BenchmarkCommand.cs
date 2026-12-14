@@ -29,7 +29,12 @@ public static class BenchmarkCommand
         new("day22", "Первый RAG-запрос и разбор ошибок поиска и генерации", Day22RagBenchmark.HelpAsync),
         new("day23", "Сравнение двух индексов, BM25, реранкинга и переформулировки", Day23RetrievalBenchmark.HelpAsync),
         new("day24", "Ответы с проверкой цитат, страниц и достаточности источников", Day24CitationBenchmark.HelpAsync),
-        new("day25", "Диалог с памятью и проверенными источниками Revit", Day25DialogueBenchmark.HelpAsync)
+        new("day25", "Диалог с памятью и проверенными источниками Revit", Day25DialogueBenchmark.HelpAsync),
+        new("day26", "Запуск локальной LLM и бюджет железа", Day26HardwareBenchmark.HelpAsync),
+        new("day27", "Telegram-чат с локальной моделью", Day27TelegramBenchmark.HelpAsync),
+        new("day28", "Локальная Qwen с RAG и проверкой цитат", Day28LocalRagBenchmark.HelpAsync),
+        new("day29", "Оптимизация локальной Qwen на десяти вопросах", Day29OptimizationBenchmark.HelpAsync),
+        new("day30", "Гибрид Qwen и облака на 20 запросах", Day30HybridBenchmark.HelpAsync)
     ];
 
     public static async Task<int> RunAsync(string[] args)
@@ -96,6 +101,11 @@ public static class BenchmarkCommand
               dotnet run -- --benchmark day23 --help
               dotnet run -- --benchmark day24 --help
               dotnet run -- --benchmark day25 --help
+              dotnet run -- --benchmark day26 --help
+              dotnet run -- --benchmark day27 --help
+              dotnet run -- --benchmark day28 --help
+              dotnet run -- --benchmark day29 --help
+              dotnet run -- --benchmark day30 --help
 
             Доступные бенчи:
             """);

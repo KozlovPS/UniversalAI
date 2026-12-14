@@ -8,6 +8,7 @@ using UniversalAI.Configuration;
 using UniversalAI.ConsoleApp;
 using UniversalAI.ConsoleApp.Commands;
 using UniversalAI.Services;
+using UniversalAI.Services.Telegram;
 
 namespace UniversalAI.Application;
 
@@ -23,7 +24,8 @@ public static class UniversalAIApplication
         {
             if (args.FirstOrDefault() is "--help" or "-h")
             {
-                Console.WriteLine("UniversalAI: без аргументов — локальный чат; --server URL — клиент сервера; --benchmark dayN [параметры]; --runs — список прогонов.\nКаталог данных: UNIVERSALAI_DATA_DIR. Токен сервера: UNIVERSALAI_SERVER_TOKEN.");
+                Console.WriteLine("--rag-from-run RunId \"вопрос\" — ответ по руководству Revit с конфигурацией из измерения дня 29.");
+                Console.WriteLine("UniversalAI: без аргументов — локальный чат; --telegram — Telegram-бот с локальной Qwen; --server URL — клиент сервера; --benchmark dayN [параметры]; --runs — список прогонов.\nКаталог данных: UNIVERSALAI_DATA_DIR. Токен сервера: UNIVERSALAI_SERVER_TOKEN.");
                 return 0;
             }
             if (args.FirstOrDefault() == "--server")
@@ -48,6 +50,25 @@ public static class UniversalAIApplication
             builder.Services.AddUniversalAI(builder.Configuration).AddUniversalAIBenchmarks();
             using var host = builder.Build();
             var paths = host.Services.GetRequiredService<AppPaths>();
+            if (args.FirstOrDefault() == "--rag-from-run")
+            {
+                if (args.Length != 3) throw new ArgumentException("Используйте --rag-from-run RunId \"вопрос\".");
+                Console.WriteLine(await Day29OptimizationBenchmark.AskFromRunAsync(host.Services.GetRequiredService<FileRunStore>(),
+                    args[1], args[2], cancellation.Token));
+                return 0;
+            }
+            if (args is ["--telegram"])
+            {
+                await host.StartAsync(cancellation.Token);
+                try
+                {
+                    using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token,
+                        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+                    await TelegramBotRunner.RunAsync(paths, stopping.Token);
+                    return 0;
+                }
+                finally { await host.StopAsync(); }
+            }
             using var lease = new StorageLease(paths);
             await host.Services.GetRequiredService<FileRunStore>().RecoverInterruptedAsync(cancellation.Token);
             Console.WriteLine($"Данные: {paths.Root}");

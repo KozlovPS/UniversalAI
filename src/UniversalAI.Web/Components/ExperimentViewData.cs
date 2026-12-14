@@ -13,6 +13,8 @@ public sealed class ExperimentViewData
         ChatResult? Response, string? Error, double? Seconds, string? Expected = null, bool? Passed = null)
     {
         public string? HttpRequestBody { get; init; }
+        public ReadingProbe? Reading { get; init; }
+        public RagExchange? Rag { get; init; }
         public IReadOnlyList<ChatFunctionDefinition> HttpTools { get; init; } = [];
     }
     public sealed record Step(string Id, string Title, string Description);
@@ -30,6 +32,8 @@ public sealed class ExperimentViewData
     public Day18ReportBenchmark.Report? Scheduling { get; private set; }
     public Day19McpCompositionBenchmark.Report? Composition { get; private set; }
     public Day20McpOrchestrationBenchmark.Report? Orchestration { get; private set; }
+    public Day26HardwareBenchmark.Report? Hardware { get; private set; }
+    public Day28LocalRagBenchmark.Report? LocalRag { get; private set; }
     public bool HasGuidedMcpFlow => Composition != null || Orchestration != null;
     public bool HasMcpEvidence => Mcp != null || Weather != null || HasGuidedMcpFlow;
     public ExperimentPresentation? Presentation { get; private set; }
@@ -123,6 +127,10 @@ public sealed class ExperimentViewData
             view.Composition = await Read<Day19McpCompositionBenchmark.Report>("report.json");
         if (run.BenchmarkId == "day20")
             view.Orchestration = await Read<Day20McpOrchestrationBenchmark.Report>("report.json");
+        if (run.BenchmarkId == "day26")
+            view.Hardware = await Read<Day26HardwareBenchmark.Report>("report.json");
+        if (run.BenchmarkId == "day28")
+            view.LocalRag = await Read<Day28LocalRagBenchmark.Report>("report.json");
 
         if (run.BenchmarkId == "day10")
         {
@@ -171,14 +179,26 @@ public sealed class ExperimentViewData
                 var stage = run.BenchmarkId == "day11"
                     ? view.Layers?.Snapshots.ElementAtOrDefault((request.Number - 1) / 6)?.Stage ?? "execution"
                     : "execution";
-                if (view.Steps.All(s => s.Id != stage)) view.Steps.Add(new(stage,
-                    stage == "execution" ? "Выполнение эксперимента" : LayerStageName(stage),
-                    run.BenchmarkId == "day11" ? "Шесть независимых проверок" : "Записанные обращения к модели"));
+                if (view.Steps.All(s => s.Id != stage))
+                    view.Steps.Add(run.BenchmarkId switch
+                    {
+                        "day26" => new(stage, "Сравнение Qwen", "Загрузка, чтение и ответ"),
+                        "day28" => new(stage, "Локальный RAG", "10 вопросов и 5 ловушек"),
+                        _ => new(stage, stage == "execution" ? "Выполнение эксперимента" : LayerStageName(stage),
+                            run.BenchmarkId == "day11" ? "Шесть независимых проверок" : "Записанные обращения к модели")
+                    });
                 var call = new Call(request.Number, stage, request.Kind, request.Request, response?.Response,
                     response?.Error, response?.Milliseconds / 1000.0, observation?.Expected ?? (preference == null ? null :
                         $"Объём: {preference.ExpectedProfile.Length}; код: {preference.ExpectedProfile.Code}; тон: {preference.ExpectedProfile.Tone}") ??
                         (task == null ? null : $"Разрешено={task.ExpectedAllowed}; этап={task.ExpectedStage}; пауза={task.ExpectedPaused}") ?? invariant?.Expected ?? memoryUpdate?.Expected ?? foundation?.Expected ?? mcpStage?.Expected ?? weatherStage?.Expected,
                         observation?.Passed ?? preference?.Assessment.Passed ?? task?.Passed ?? invariant?.Passed ?? memoryUpdate?.Passed ?? foundation?.Passed ?? mcpStage?.Checks.All(check => check.Passed) ?? weatherStage?.Checks.All(check => check.Passed));
+                if (run.BenchmarkId == "day26")
+                {
+                    var previous = view.Calls.LastOrDefault(c => c.Reading != null && c.Request.Model == request.Request.Model);
+                    call = call with { Reading = ReadingProbe.From(request.Request, request.Number, view.Hardware, previous?.Reading) };
+                }
+                if (run.BenchmarkId == "day28" && RagExchange.From(call, view.LocalRag, view.Calls) is { } rag)
+                    call = call with { Rag = rag, Expected = rag.Expected, Passed = rag.Correct };
                 if (httpRequests.TryGetValue(request.Number, out var httpRequest))
                 {
                     call = call with { HttpRequestBody = httpRequest.Body };

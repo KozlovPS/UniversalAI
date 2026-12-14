@@ -42,7 +42,8 @@ public sealed class RunMetricsReader(FileRunStore store)
                 prompt += input; completion += output;
                 if (isMemory) memory += input + output;
                 string model = entry.TryGetProperty("model", out var modelId) ? modelId.GetString() ?? run.Model : run.Model;
-                decimal? estimated = pricing.Estimate(model, input, output);
+                decimal? estimated = run.BenchmarkId == "day30" && model == Services.Hybrid.HybridRouter.LocalModel
+                    ? 0m : pricing.Estimate(model, input, output);
                 if (estimated.HasValue) cost += estimated.Value; else costComplete = false;
             }
         }

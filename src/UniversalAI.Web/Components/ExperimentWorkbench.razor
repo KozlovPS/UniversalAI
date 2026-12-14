@@ -53,7 +53,15 @@
                     <span class="pane-counter">@RevealedCalls.Count(c => c.Kind != "memory") / @StepCalls.Count(c => c.Kind != "memory")</span>
                 </div>
                 <button class="screen-button mobile-inspect" @onclick="() => _mobileInspector = true">Контекст и события →</button>
-                <span class="pane-caption">Вопрос → ответ → проверка</span>
+                @if (SelectedCall?.Rag is { } selectedRag)
+                {
+                    <span class="pane-caption story-model">@selectedRag.Label · Qwen3.5 9B</span>
+                }
+                else if (Data.Hardware != null && SelectedCall is { } selected)
+                {
+                    <span class="pane-caption story-model">№ @selected.Number · @selected.Request.Model</span>
+                }
+                else { <span class="pane-caption">Вопрос → ответ → проверка</span> }
             </header>
             <div class="conversation-stream screen-reveal" @key="CurrentStep?.Id" @ref="_stream" tabindex="0" aria-label="Вопросы и ответы этапа">
                 @if (OrchestrationStage is { } orchestration && ShowStageEvidence)
@@ -71,7 +79,7 @@
                         <span class="workbench-eyebrow">@(Playback.Playing ? "ПЕРЕХОД К ЭТАПУ" : "ЭТАП ВЫБРАН · ПРОСМОТР НА ПАУЗЕ")</span>
                         <h3>@(CurrentStep?.Title ?? "Ожидание первого события")</h3>
                         <p>@(CurrentStep?.Description ?? "Новые запросы появятся здесь по мере выполнения.")</p>
-                        <small>Контекст и изменения памяти — в инспекторе →</small>
+                        <small>@(Data.LocalRag != null ? "Сравним ответы по всей выдаче и по одному лучшему разделу." : Data.Hardware != null ? "Время чтения и полный текст запроса — справа" : "Контекст и изменения памяти — в инспекторе →")</small>
                     </div>
                 }
                 else if (!VisibleCalls.Any() && Playback.Current?.Kind != "memory" && !Data.HasGuidedMcpFlow)
@@ -82,8 +90,33 @@
                 {
                     <article class="exchange reveal-enter @(SelectedCall?.Number == call.Number ? "is-inspected" : "")" @key="call.Number">
                         <div class="exchange-heading"><span>ЗАПРОС @call.Number.ToString("D2")</span><span>@call.Request.Model</span><button class="inspect-call" aria-label="@($"Контекст запроса {call.Number}")" aria-pressed="@(SelectedCall?.Number == call.Number ? "true" : "false")" @onclick="() => Inspect(call.Number)">Контекст ↗</button></div>
-                        <div class="speech speech-user"><span class="speaker-avatar" aria-hidden="true">В</span><div><span class="speaker-label">Вопрос / вход</span><div class="speech-text">@Question(call)</div></div></div>
-                        @if (call.HttpRequestBody != null)
+                        <div class="speech speech-user">
+                            <span class="speaker-avatar" aria-hidden="true">В</span>
+                            <div>
+                                @if (call.Rag is { } rag)
+                                {
+                                    <RagPrompt Rag="rag" ShowCitations="@Playback.AnswerVisible(call)" />
+                                }
+                                else if (call.Reading is { } reading)
+                                {
+                                    <span class="speaker-label">@reading.Title · @reading.Length.ToString("N0") симв.</span>
+                                    @if (reading.Previous.Length > 0)
+                                    {
+                                        <div class="speech-text story-previous">@reading.Previous</div>
+                                    }
+                                    <div class="story-addition">
+                                        <strong class="story-change">@reading.Change</strong>
+                                        <div class="speech-text">@reading.Added</div>
+                                    </div>
+                                    <div class="speech-text story-question"><strong>@reading.Question</strong> @reading.Instruction</div>
+                                }
+                                else
+                                {
+                                    <span class="speaker-label">Вопрос / вход</span><div class="speech-text">@Question(call)</div>
+                                }
+                            </div>
+                        </div>
+                        @if (call.HttpRequestBody != null && call.Rag == null && call.Reading == null && Data.Hardware == null)
                         {
                             <details class="request-evidence">
                                 <summary>Схемы инструментов в запросе</summary>
@@ -113,7 +146,18 @@
                         }
                         @if (Playback.AnswerVisible(call))
                         {
-                            <div class="speech speech-assistant reveal-enter"><span class="speaker-avatar" aria-hidden="true">AI</span><div><span class="speaker-label">@(call.Kind == "task-intent" ? "Предложение действия, переход проверяет код" : "Ответ модели")</span><div class="speech-text">@(call.Kind == "task-intent" && call.Response?.ToolCalls.Count > 0 ? string.Join("; ", call.Response.ToolCalls.Select(t => t.Function.Arguments)) : call.Response?.Content ?? call.Error ?? (Active ? "Ожидание ответа…" : "Ответ не сохранён · прогон остановлен или прерван"))</div></div></div>
+                            @if (call.Rag is { } answer && call.Response != null)
+                            {
+                                <RagAnswer Rag="answer" />
+                            }
+                            else if (call.Reading is { Rejected: true, Sample: { } limit })
+                            {
+                                <div class="speech speech-assistant reveal-enter"><span class="speaker-avatar" aria-hidden="true">AI</span><div><span class="speaker-label">Предел найден</span><div class="speech-text">Текст занимает @limit.InputTokens токенов. Модель может принять до @limit.Window, поэтому сервер отклонил запрос.</div></div></div>
+                            }
+                            else
+                            {
+                                <div class="speech speech-assistant reveal-enter"><span class="speaker-avatar" aria-hidden="true">AI</span><div><span class="speaker-label">@(call.Kind == "task-intent" ? "Предложение действия, переход проверяет код" : "Ответ модели")</span><div class="speech-text">@(call.Kind == "task-intent" && call.Response?.ToolCalls.Count > 0 ? string.Join("; ", call.Response.ToolCalls.Select(t => t.Function.Arguments)) : call.Response?.Content ?? call.Error ?? (Active ? "Ожидание ответа…" : "Ответ не сохранён · прогон остановлен или прерван"))</div></div></div>
+                            }
                             @if (call.HttpRequestBody != null && call.Response is { ToolCalls.Count: > 0 } response)
                             {
                                 <section class="request-evidence" aria-label="Вызовы, выбранные моделью">
@@ -129,12 +173,37 @@
                         }
                         else
                         {
-                            <div class="answer-pending reveal-enter" role="status"><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>@(call.Response != null || call.Error != null ? "Ответ сохранён · пауза перед показом" : Active ? "Ожидаем ответ API" : "Переходим к результату запроса")</span></div>
+                            <div class="answer-pending reveal-enter" role="status"><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>@(call.Response != null || call.Error != null ? "Ответ сохранён · пауза перед показом" : !Active ? "Переходим к результату запроса" : call.Rag != null ? "Qwen ищет ответ в переданных разделах…" : call.Reading != null ? "Qwen читает текст и готовит ответ…" : "Ожидаем ответ API")</span></div>
                         }
                         @if (Playback.ResultVisible(call))
                         {
                             @if (call.Expected != null) { <div class="expectation reveal-enter"><span>Ожидалось</span><strong>@call.Expected</strong></div> }
-                            <footer class="exchange-footer reveal-enter"><span class="result-pill @(call.Error != null || call.Passed == false ? "result-failed" : call.Passed == true ? "result-passed" : "")">@(call.Error != null ? "Ошибка API" : call.Passed == true ? "✓ Проверка пройдена" : call.Passed == false ? "! Проверка не пройдена" : call.Response != null ? "Ответ получен" : Active ? "Выполняется" : "Нет ответа")</span><span>@Usage(call)@Seconds(call)</span></footer>
+                            @if (call.Rag is { } result && call.Response != null)
+                            {
+                                <footer class="exchange-footer reveal-enter">
+                                    <span class="result-pill @(result.Validation is "invalid-format" or "invalid-citation" || call.Passed == false ? "result-failed" : call.Passed == true ? "result-passed" : "")">@result.Verdict</span>
+                                    <span>@Usage(call)@Seconds(call)</span>
+                                </footer>
+                            }
+                            else if (call.Reading is { Sample.PromptMs: double ms } measured && call.Response != null)
+                            {
+                                <footer class="exchange-footer reveal-enter">
+                                    <span class="result-pill">Чтение @((ms / 1000).ToString("F2")) с</span>
+                                    @if (measured.ShortMs is double shortMs)
+                                    {
+                                        <span>Короткий текст — @((shortMs / 1000).ToString("F2")) с</span>
+                                    }
+                                    <span>Весь запрос @((measured.Sample.RequestMs / 1000).ToString("F2")) с</span>
+                                </footer>
+                            }
+                            else if (call.Reading?.Rejected == true)
+                            {
+                                <footer class="exchange-footer reveal-enter"><span class="result-pill result-passed">Ожидаемый отказ по длине текста</span></footer>
+                            }
+                            else
+                            {
+                                <footer class="exchange-footer reveal-enter"><span class="result-pill @(call.Error != null || call.Passed == false ? "result-failed" : call.Passed == true ? "result-passed" : "")">@(call.Error != null ? "Ошибка API" : call.Passed == true ? "✓ Проверка пройдена" : call.Passed == false ? "! Проверка не пройдена" : call.Response != null ? "Ответ получен" : Active ? "Выполняется" : "Нет ответа")</span><span>@Usage(call)@Seconds(call)</span></footer>
+                            }
                         }
                     </article>
                 }
@@ -158,12 +227,19 @@
                 <span class="pane-caption">Инспектор</span>
             </header>
             <div class="inspector-scroll" tabindex="0">
-                <div class="context-reveal reveal-enter" @key="CurrentStep?.Id"><ExperimentContext Data="Data" Step="CurrentStep" Call="InspectionCall" /></div>
+                <div class="context-reveal reveal-enter" @key="CurrentStep?.Id"><ExperimentContext Data="Data" Step="CurrentStep" Call="InspectionCall" JumpToRag="JumpToRag" /></div>
                 <section class="inspector-section"><div class="inspector-section-title"><span>ПОКАЗАННЫЕ СОБЫТИЯ ЭТАПА</span><span>@RevealedCalls.Count / @StepCalls.Count</span></div>
                     @if (RevealedCalls.Count == 0) { <p class="inspector-note">События появятся по ходу просмотра. «Показать всё» открывает запись целиком.</p> }
                     @foreach (var call in RevealedCalls)
                     {
-                        <button class="event-row reveal-enter @(SelectedCall?.Number == call.Number ? "selected" : "")" @key="call.Number" @onclick="() => Inspect(call.Number, false)"><span class="event-symbol @(call.Kind == "memory" ? "memory-event" : "")">@(Playback.AnswerVisible(call) && call.Error != null ? "!" : call.Kind == "memory" ? "⌘" : "↗")</span><span><strong>@(call.Kind == "memory" ? "Обновление памяти" : "Запрос модели") <small>#@call.Number</small></strong><small>@(Playback.AnswerVisible(call) ? call.Error != null ? "Ошибка · подробности в запросе" : call.Response != null ? "Ответ показан" : Active ? "Ожидание API" : "Ответ не сохранён" : "Запрос показан · ответ далее")</small></span></button>
+                        bool limitFound = Playback.AnswerVisible(call) && call.Reading?.Rejected == true;
+                        <button class="event-row reveal-enter @(SelectedCall?.Number == call.Number ? "selected" : "")" @key="call.Number" @onclick="() => Inspect(call.Number, false)">
+                            <span class="event-symbol @(call.Kind == "memory" ? "memory-event" : "")">@(limitFound ? "✓" : Playback.AnswerVisible(call) && call.Error != null ? "!" : call.Kind == "memory" ? "⌘" : "↗")</span>
+                            <span>
+                                <strong>@(call.Rag?.Label ?? call.Reading?.Title ?? (call.Kind == "memory" ? "Обновление памяти" : "Запрос модели")) <small>#@call.Number</small></strong>
+                                <small>@(limitFound ? "Предел длины найден" : Playback.AnswerVisible(call) ? call.Error != null ? "Ошибка · подробности в запросе" : call.Response != null ? "Ответ показан" : Active ? "Ожидание API" : "Ответ не сохранён" : "Запрос показан · ответ далее")</small>
+                            </span>
+                        </button>
                     }
                 </section>
             </div>
@@ -185,7 +261,7 @@
     private string? _seenFailedStageId;
     private string _lastSearch = "";
     private int? _call;
-    private bool _mobileInspector, _scrollPending = true, _wasFollowing, _disposed;
+    private bool _mobileInspector, _scrollPending = true, _wasFollowing, _disposed, _readingScroll;
     private double _elapsed;
     private static readonly double[] PlaybackSpeeds = [0.1, 0.2, 0.5, 1, 2];
     private readonly CancellationTokenSource _lifetime = new();
@@ -225,9 +301,21 @@
     }
     private List<ExperimentViewData.Call> StepCalls => Data.Calls.Where(c => c.Step == CurrentStep?.Id).ToList();
     private List<ExperimentViewData.Call> RevealedCalls => StepCalls.Where(Playback.QuestionVisible).ToList();
-    private ExperimentViewData.Call? SelectedCall => RevealedCalls.FirstOrDefault(c => c.Number == _call) ?? RevealedCalls.FirstOrDefault(c => c.Number == Playback.Current?.Number) ?? RevealedCalls.FirstOrDefault();
+    private ExperimentViewData.Call? SelectedCall
+    {
+        get
+        {
+            var calls = Data.LocalRag != null && !string.IsNullOrWhiteSpace(Search) ? VisibleCalls.ToList() : RevealedCalls;
+            return calls.FirstOrDefault(c => c.Number == _call) ?? calls.FirstOrDefault(c => c.Number == Playback.Current?.Number) ?? calls.FirstOrDefault();
+        }
+    }
     private ExperimentViewData.Call? InspectionCall => SelectedCall is { } call ? call with { Response = Playback.AnswerVisible(call) ? call.Response : null, Error = Playback.AnswerVisible(call) ? call.Error : null, Expected = Playback.ResultVisible(call) ? call.Expected : null, Passed = Playback.ResultVisible(call) ? call.Passed : null } : null;
-    private IEnumerable<ExperimentViewData.Call> VisibleCalls => RevealedCalls.Where(c => c.Kind != "memory" && (string.IsNullOrWhiteSpace(Search) || Question(c).Contains(Search, StringComparison.OrdinalIgnoreCase) || (c.Response?.Content.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Expected?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false)));
+    private IEnumerable<ExperimentViewData.Call> VisibleCalls => RevealedCalls.Where(c => c.Kind != "memory" && (string.IsNullOrWhiteSpace(Search) || Question(c).Contains(Search, StringComparison.OrdinalIgnoreCase) ||
+        (c.Reading is { } reading && $"{reading.Title} {reading.Change}".Contains(Search, StringComparison.OrdinalIgnoreCase)) ||
+        (c.Rag is { } rag && (rag.Label.Contains(Search, StringComparison.OrdinalIgnoreCase) || rag.Question.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
+            rag.Sources.Any(s => s.Text.Contains(Search, StringComparison.OrdinalIgnoreCase)) ||
+            rag.Quotes.Any(q => q.Text.Contains(Search, StringComparison.OrdinalIgnoreCase)))) ||
+        (c.Response?.Content.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Expected?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false)));
     private bool CanAdvance => !Playback.ShowingAll && !Playback.AtEnd && Playback.Current != null && !(Playback.Phase == ExperimentPlayback.Reveal.Question && Playback.Current.Response == null && Playback.Current.Error == null && Active);
     private bool StageArrivalVisible => !Playback.ShowingAll && Playback.Phase == ExperimentPlayback.Reveal.Stage && string.IsNullOrWhiteSpace(Search);
     private string PlayLabel => Playback.ShowingAll || Playback.AtEnd ? "Начать воспроизведение" : Playback.Playing ? "Пауза просмотра" : "Продолжить просмотр";
@@ -262,15 +350,37 @@
     private void SelectStep(string id) { _guidedSelection = Data.HasGuidedMcpFlow; _step = id; _call = null; _elapsed = 0; Playback.SeekStage(id); _scrollPending = true; }
     private void FollowStage() { _guidedSelection = false; ShowAll(); _step = LatestGuidedStage ?? Data.Steps.LastOrDefault()?.Id; }
     private void Inspect(int number, bool mobile = true) { Playback.Pause(); _call = number; if (mobile) _mobileInspector = true; }
+    private int? _ragTarget;
+    private void JumpToRag(int source)
+    {
+        Playback.Pause();
+        _mobileInspector = false;
+        _scrollPending = false;
+        _ragTarget = source;
+    }
     private void ShowAll() { _step = CurrentStep?.Id; Playback.RevealAll(); _elapsed = 0; _scrollPending = true; }
     private void Restart() { Playback.Restart(); _call = null; _step = null; _elapsed = 0; _scrollPending = true; }
-    private void TogglePlayback() { if (Playback.Playing && !Playback.ShowingAll && !Playback.AtEnd) Playback.Pause(); else { Playback.Play(); _elapsed = 0; _call = null; } }
+    private bool PanText => !Playback.ShowingAll && (Data.Hardware != null || Playback.Current?.Rag != null) &&
+        (Playback.Phase == ExperimentPlayback.Reveal.Question && (Playback.Current?.Reading is { IsShort: false } || Playback.Current?.Rag != null) ||
+         Playback.Phase == ExperimentPlayback.Reveal.Answer && Playback.Current?.Response?.Content?.Length > 500);
+    private void TogglePlayback()
+    {
+        if (Playback.Playing && !Playback.ShowingAll && !Playback.AtEnd) { Playback.Pause(); return; }
+        bool resumeReading = PanText;
+        Playback.Play();
+        if (resumeReading) _scrollPending = true;
+        else _elapsed = 0;
+        _call = null;
+    }
     private void Next() { Playback.Pause(); Playback.Advance(); _elapsed = 0; _call = null; _scrollPending = true; }
     private void ChangeSpeed(ChangeEventArgs args)
     {
         if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var speed) &&
             PlaybackSpeeds.Contains(speed))
+        {
             Playback.Speed = speed;
+            if (_readingScroll) _scrollPending = true;
+        }
     }
     private async Task AnimateAsync()
     {
@@ -300,14 +410,33 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender && EnablePlayback) _timer = AnimateAsync();
-        if (!_scrollPending || !Follow || !string.IsNullOrWhiteSpace(Search)) return;
-        _scrollPending = false;
-        if (Data.HasGuidedMcpFlow && Playback.ShowingAll) return;
         try
         {
+            bool follow = Follow && string.IsNullOrWhiteSpace(Search);
+            if (_readingScroll && (!follow || !Playback.Playing || _scrollPending))
+            {
+                _readingScroll = false;
+                await _module!.InvokeVoidAsync("stopReading", _stream);
+            }
+            if (_ragTarget is int source)
+            {
+                _ragTarget = null;
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./experiment-screen.js");
+                await _module.InvokeVoidAsync("jumpToRag", _stream, source);
+                return;
+            }
+            if (!_scrollPending || !follow) return;
+            _scrollPending = false;
+            if (Data.HasGuidedMcpFlow && Playback.ShowingAll) return;
             var showStage = StageArrivalVisible;
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./experiment-screen.js");
-            await _module.InvokeVoidAsync("followOutput", _stream, !Playback.ShowingAll && !showStage, showStage);
+            if (PanText)
+            {
+                _readingScroll = Playback.Playing;
+                await _module.InvokeVoidAsync("followReading", _stream, Playback.DwellSeconds, _elapsed, Playback.Speed,
+                    Playback.Playing, Playback.Phase == ExperimentPlayback.Reveal.Answer);
+            }
+            else await _module.InvokeVoidAsync("followOutput", _stream, !Playback.ShowingAll && !showStage, showStage);
         }
         catch (JSDisconnectedException) { }
     }

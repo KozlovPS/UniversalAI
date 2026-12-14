@@ -102,7 +102,11 @@
         </details>
     </section>
 }
-@if (Call is { } call)
+@if (Call is { Rag: not null } ragCall)
+{
+    <RagContext Call="ragCall" Window="Data.LocalRag?.ContextWindow" Jump="JumpToRag" />
+}
+else if (Call is { } call)
 {
     <section class="inspector-section">
         <div class="inspector-section-title"><span>КОНТЕКСТ ЗАПРОСА #@call.Number</span><span>@(call.Kind == "task-intent" ? "Выбор действия, проверяемый кодом" : call.Kind == "memory" ? "Память" : "Ответ")</span></div>
@@ -120,17 +124,54 @@
                 @foreach (var row in comparison) { <div class="context-message @(row.Included ? "kept-message" : "excluded-message")"><span>@(row.Included ? "✓ В запросе" : "− Вне контекста") · @(row.Index + 1) · @row.Message.Role</span><p>@row.Message.Content</p></div> }
             </details>
         }
+        else if (call.Reading is { } probe)
+        {
+            <div class="story-overview">
+                <strong class="story-change">@probe.Change</strong>
+                <div>@probe.Question</div>
+            </div>
+            <h3>Сколько времени уходит на чтение</h3>
+            @if (call.Response != null && probe.Sample?.PromptMs is double current)
+            {
+                double longest = Math.Max(1, Math.Max(current, probe.ShortMs ?? 0));
+                <div class="reading-comparison">
+                    @if (probe.ShortMs is double baseline)
+                    {
+                        <div>Короткий текст <strong>@((baseline / 1000).ToString("F2")) с</strong></div>
+                        <meter min="0" max="@longest.ToString(CultureInfo.InvariantCulture)" value="@baseline.ToString(CultureInfo.InvariantCulture)" aria-label="Чтение короткого текста, мс"></meter>
+                    }
+                    <div>@probe.Title <strong>@((current / 1000).ToString("F2")) с</strong></div>
+                    <meter min="0" max="@longest.ToString(CultureInfo.InvariantCulture)" value="@current.ToString(CultureInfo.InvariantCulture)" aria-label="Чтение текущего текста, мс"></meter>
+                </div>
+                <p class="inspector-note">Модель прочитала @probe.Sample.InputTokens токенов. Время генерации ответа считается отдельно.</p>
+            }
+            else if (call.Error != null && probe.Rejected)
+            {
+                <p class="inspector-note">Текст превысил допустимый размер. Чтение не началось.</p>
+            }
+            else
+            {
+                <p class="inspector-note">Сравниваем время чтения с первым коротким текстом этой модели.</p>
+            }
+        }
         else if (Snapshot == null)
         { <h3>Что видит модель</h3><p class="inspector-note">Фактические сообщения из сохранённого запроса. Снимок архива для сравнения отсутствует.</p> }
-        <div class="request-composition"><span>@call.Request.Messages.Count сообщений в запросе</span><span>@call.Request.Messages.Count(m => m.Role == "system") системных</span></div>
-        <details class="evidence-details"><summary>Полный состав запроса к модели</summary>
+        @if (call.Reading == null)
+        {
+            <div class="request-composition"><span>@call.Request.Messages.Count сообщений в запросе</span><span>@call.Request.Messages.Count(m => m.Role == "system") системных</span></div>
+        }
+        <details class="evidence-details @(call.Reading != null ? "reading-source" : "")" @key="call.Number"><summary>@(call.Reading is { } source ? $"Полный текст запроса · {source.Length:N0} симв." : "Полный состав запроса к модели")</summary>
             @foreach (var message in call.Request.Messages) { <div class="context-message"><span>@message.Role</span><p>@message.Content</p></div> }
             <p class="inspector-note">Модель: @call.Request.Model · temperature: @(call.Request.Temperature?.ToString() ?? "Н/д") · max tokens: @(call.Request.MaxTokens?.ToString() ?? "Н/д")</p>
         </details>
         @if (call.Kind == "memory" && call.Response != null) { <div class="memory-result"><span>Результат обработки памяти</span><p>@call.Response.Content</p></div> }
         @if (call.Kind == "task-intent" && call.Response != null)
         { <div class="memory-result"><span>Предложение модели, не подтверждённый переход</span><p>@string.Join("; ", call.Response.ToolCalls.Select(t => t.Function.Name + ": " + t.Function.Arguments))</p></div> }
-        @if (call.Error != null) { <p class="evidence-notice" role="status">@call.Error</p> }
+        @if (call.Error != null && call.Reading?.Rejected == true)
+        {
+            <details class="evidence-details"><summary>Ответ сервера</summary><p class="inspector-note">@call.Error</p></details>
+        }
+        else if (call.Error != null) { <p class="evidence-notice" role="status">@call.Error</p> }
     </section>
 }
 
@@ -139,6 +180,7 @@
     [Parameter, EditorRequired] public ExperimentViewData Data { get; set; } = new();
     [Parameter] public ExperimentViewData.Step? Step { get; set; }
     [Parameter] public ExperimentViewData.Call? Call { get; set; }
+    [Parameter] public EventCallback<int> JumpToRag { get; set; }
     private UniversalAI.Benchmarks.Day11MemoryLayersBenchmark.Snapshot? Snapshot => Data.Layers?.Snapshots.FirstOrDefault(s => s.Stage == Step?.Id);
     private UniversalAI.Benchmarks.Day11MemoryLayersBenchmark.Snapshot? PreviousSnapshot => Snapshot is { } s && Data.Layers is { } r && r.Snapshots.IndexOf(s) > 0 ? r.Snapshots[r.Snapshots.IndexOf(s) - 1] : null;
     private string StrategyTitle => Step?.Id.Split('/')[0] ?? "Контекст";

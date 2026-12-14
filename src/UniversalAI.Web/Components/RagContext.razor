@@ -1,0 +1,64 @@
+@if (Call.Rag is { } rag)
+{
+    <section class="inspector-section rag-context" @key="Call.Number">
+        <div class="inspector-section-title"><span>ЗАПРОС № @Call.Number</span><span>@rag.Label</span></div>
+        <h3>@rag.Question</h3>
+        <div class="rag-context-title">Что передано Qwen</div>
+        @for (int i = 0; i < rag.Sources.Length; i++)
+        {
+            var source = rag.Sources[i];
+            int position = i + 1;
+            bool cited = Call.Response != null && rag.Quotes.Any(q => q.ChunkId == source.ChunkId && q.Pages != null);
+            <button type="button" class="rag-context-source @(cited ? "is-cited" : "")"
+                    title="@(cited ? "Показать цитату в тексте" : "Перейти к разделу в журнале")" @onclick="() => Jump.InvokeAsync(position)">
+                <span>@position</span>
+                <span class="rag-source-info">
+                    <strong>@source.Section</strong>
+                    <span class="rag-file">
+                        @if (source.Pages != null) { <span>Стр. @source.Pages PDF · </span> }
+                        @source.Text.Length.ToString("N0") симв.
+                        @if (cited) { <b> · Есть цитата</b> }
+                    </span>
+                </span>
+                <span aria-hidden="true">↗</span>
+            </button>
+        }
+        @if (Call.Response != null)
+        {
+            <button type="button" class="text-button rag-jump-answer" @onclick="() => Jump.InvokeAsync(0)">К ответу Qwen ↓</button>
+        }
+        @if (Call.Response is { PromptTokens: > 0 } reply && Window is int window)
+        {
+            <div class="rag-usage">
+                <span>Вход @reply.PromptTokens.ToString("N0") из @window.ToString("N0") токенов</span>
+                <meter min="0" max="@window" value="@reply.PromptTokens" aria-label="Объём запроса в окне модели"></meter>
+            </div>
+        }
+        @if (Call.Passed != null)
+        {
+            <p class="rag-verdict @(Call.Passed == true ? "result-passed" : "result-failed")">@rag.Verdict</p>
+        }
+        <details class="evidence-details">
+            <summary>Инструкция модели</summary>
+            @foreach (var message in Call.Request.Messages.Where(m => m.Role == "system"))
+            {
+                <p class="rag-instructions">@message.Content</p>
+            }
+        </details>
+        <details class="evidence-details">
+            <summary>Исходный запрос · JSON</summary>
+            <pre>@(Call.HttpRequestBody ?? JsonSerializer.Serialize(Call.Request, FileRunStore.Json))</pre>
+        </details>
+        @if (Call.Response != null)
+        {
+            <details class="evidence-details"><summary>Исходный ответ Qwen</summary><pre>@Call.Response.Content</pre></details>
+        }
+        @if (Call.Error != null) { <p class="evidence-notice" role="status">@Call.Error</p> }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public ExperimentViewData.Call Call { get; set; } = default!;
+    [Parameter] public int? Window { get; set; }
+    [Parameter] public EventCallback<int> Jump { get; set; }
+}

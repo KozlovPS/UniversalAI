@@ -59,5 +59,11 @@ public static class ServiceRegistration
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await DatabaseInitializer.InitializeAsync(db, ct);
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
+        var profiles = services.GetRequiredService<ProviderCatalog>().Profiles;
+        if (profiles.All(p => p.Id != "smollm2") && profiles.FirstOrDefault(p =>
+            p.Id == "qwen35-9b" && p.Type == UniversalAI.Providers.Local.LlamaCppProvider.ProviderType) is { } replacement)
+            await db.Conversations.Where(c => c.ProviderProfileId == "smollm2")
+                .ExecuteUpdateAsync(set => set.SetProperty(c => c.ProviderProfileId, replacement.Id)
+                    .SetProperty(c => c.Model, replacement.DefaultModel), ct);
     }
 }

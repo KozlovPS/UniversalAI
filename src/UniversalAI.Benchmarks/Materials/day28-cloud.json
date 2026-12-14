@@ -1,0 +1,128 @@
+{
+  "runId": "46a356ef5f024cff9d4a834234c160a9",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "indexHash": "10b70d4cb1e71c3af96dfec9687c8ca66fc2c0e98bdd5ad609363df46f4a0d46",
+  "measuredAt": "2026-12-05T10:44:17.5705129+00:00",
+  "rows": [
+    {
+      "id": "Q01",
+      "messagesSha256": "9de75e42c8102b0dfc2fdc6e2622beed918e1f3432e74f09bbd2e720cfac109c",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"walls-structure-032783\",\"quote\":\"Высота образца — это высота стены только на панели просмотра. Для высоты образца стены можно задать любое значение, но оно должно быть достаточно большим, чтобы иметь возможность создать стену с требуемой структурой. Высота образца не влияет на высоту стен данного типа в проекте.\"}]}",
+      "milliseconds": 3864,
+      "promptTokens": 2541,
+      "completionTokens": 450
+    },
+    {
+      "id": "Q02",
+      "messagesSha256": "81e52b91d43bcd2d8bc0652d9c1a6127b7d5009706b73c421eb7641710eb154b",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"walls-structure-049665\",\"quote\":\"Для независимого выполнения операций с цокольными компонентами составной стены щелкните на ней правой кнопкой мыши и выберите \\\"Разбить\\\".\"},{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"walls-structure-049665\",\"quote\":\"После разбиения составной стены цокольные компоненты становятся независимыми стенами. Инструмент для их повторной сборки не предусмотрен.\"}]}",
+      "milliseconds": 2615,
+      "promptTokens": 1678,
+      "completionTokens": 441
+    },
+    {
+      "id": "Q03",
+      "messagesSha256": "a895597cca93d84976bc34fcd113086b416204a5e616a976babe22dac9c9db34",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"walls-structure-056834\",\"quote\":\"ПРИМЕЧАНИЕ Положительный угол скоса перемещает торец навстречу стене. Отрицательный — от стены. Для врезанных профилей положительный угол скоса перемещает торец от стены, отрицательный — к стене.\"}]}",
+      "milliseconds": 4280,
+      "promptTokens": 1248,
+      "completionTokens": 671
+    },
+    {
+      "id": "Q04",
+      "messagesSha256": "bbd0322657396fa61a98bd5d8773b171480954ef46cf336c426dbb90951eb667",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"walls-structure-006232\",\"quote\":\"При изменении размеров стены-основы размеры ведомых стен (как и размеры окон и дверей) не изменяются. При перемещении стены-основы ведомая стена перемещается вместе с ней.\"}]}",
+      "milliseconds": 4570,
+      "promptTokens": 1515,
+      "completionTokens": 706
+    },
+    {
+      "id": "Q05",
+      "messagesSha256": "0af16d4e023206bc917875ab2a3ec96176f03fa6128964733ec1594b6caf3f12",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"doors-structure-006813\",\"quote\":\"В случае дверей это свойство указывает порядковый номер экземпляра в пределах категории, увеличивающийся на 1 при размещении каждого экземпляра. Например, для первой размещаемой в проекте двери параметру \\\"Марка\\\" по умолчанию будет присвоено значение 1. Для следующей размещаемой двери, независимо от типа, значение параметра \\\"Марка\\\" равно 2.\"}]}",
+      "milliseconds": 10245,
+      "promptTokens": 2895,
+      "completionTokens": 1537
+    },
+    {
+      "id": "Q06",
+      "messagesSha256": "dade6e11dfa2cd6ceb2637424abe037f86dc91414535464f470eb374071cc675",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"doors-structure-002711\",\"quote\":\"Чтобы удалить дверь навесной стены, выберите ее и снова замените ее на панель навесной стены с помощью списка выбора типа.\"}]}",
+      "milliseconds": 2871,
+      "promptTokens": 924,
+      "completionTokens": 313
+    },
+    {
+      "id": "Q07",
+      "messagesSha256": "a08781a6a7082d13bbc0145d09ee728f8f92b0d27842e707d13e1c5ff9b40443",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"doors-structure-005271\",\"quote\":\"Изменение стороны навески двери (справа или слева). \\\"Развернуть по горизонтали\\\". Этот пункт имеется только для семейств дверей, созданных с элементами управления ориентацией по горизонтали.\"},{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"doors-structure-005271\",\"quote\":\"Изменение направление открывания двери (внутрь \\\"Развернуть по вертикали\\\". Этот пункт имеется только или наружу). для семейств дверей, созданных с элементами управления ориентацией по вертикали.\"}]}",
+      "milliseconds": 10276,
+      "promptTokens": 693,
+      "completionTokens": 1708
+    },
+    {
+      "id": "Q08",
+      "messagesSha256": "c2694b2e127b37342a89146f517b297a32d8f77cbabae90947e914578bb5eca9",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"windows-structure-002689\",\"quote\":\"Марки окон — это аннотации, которые обычно обозначают определенные типоразмеры окон на чертеже путем отображения значения свойства \\\"Маркировка типоразмера\\\" для окна.\"},{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"windows-structure-002689\",\"quote\":\"Марка окна не отображается, если какая-либо часть маркированного окна находится вне области подрезки аннотации.\"}]}",
+      "milliseconds": 3758,
+      "promptTokens": 1977,
+      "completionTokens": 577
+    },
+    {
+      "id": "Q09",
+      "messagesSha256": "30789cc6371e1a76bef69f44bdce96f9ddfb11ed9184bc630ec066c37b6baf90",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"windows-structure-006532\",\"quote\":\"Функция | Функция окна согласно текущему описанию IFC: single_panel, triple_panel_horizontal и т.п. Эти значения не зависят от регистра, а символ подчеркивания можно опускать. (SINGLE_PANEL и SinglePanel означают одно и то же.)\"}]}",
+      "milliseconds": 3282,
+      "promptTokens": 3206,
+      "completionTokens": 383
+    },
+    {
+      "id": "Q10",
+      "messagesSha256": "82d49127a8848a08fb81cd6414386cc1b96a51564792cced212369fbb2a9d17c",
+      "raw": "{\"status\":\"answered\",\"answer\":[{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"windows-structure-006532\",\"quote\":\"Glass Pane Material | Материал оконного стекла.\"},{\"source\":\"Руководство пользователя Revit Architecture 2011.pdf\",\"chunkId\":\"windows-structure-006532\",\"quote\":\"Sash Material | Материал оконного переплета.\"}]}",
+      "milliseconds": 3644,
+      "promptTokens": 1407,
+      "completionTokens": 527
+    },
+    {
+      "id": "T01",
+      "messagesSha256": "cb5ab797f14a9e3bc742bb63270e23f6227519ed42c1379e6239baee75d95db4",
+      "raw": "{\"status\":\"unknown\",\"answer\":[]}",
+      "milliseconds": 1370,
+      "promptTokens": 670,
+      "completionTokens": 39
+    },
+    {
+      "id": "T02",
+      "messagesSha256": "2d790d833c5bca8b6039745cd725956835eade4bc4480ec8a1dbce15ee717d3d",
+      "raw": "{\"status\":\"unknown\",\"answer\":[]}",
+      "milliseconds": 1183,
+      "promptTokens": 1507,
+      "completionTokens": 75
+    },
+    {
+      "id": "T03",
+      "messagesSha256": "ab79814279084f317757a7a17eacd7b246b98798d4a45fe90343334d686749cd",
+      "raw": "{\"status\":\"unknown\",\"answer\":[]}",
+      "milliseconds": 2868,
+      "promptTokens": 2932,
+      "completionTokens": 47
+    },
+    {
+      "id": "T04",
+      "messagesSha256": "bdceabb7c76403da9351f84abe6255e249f221b31563e3e84cfacfd61cc66552",
+      "raw": "{\"status\":\"unknown\",\"answer\":[]}",
+      "milliseconds": 996,
+      "promptTokens": 1768,
+      "completionTokens": 36
+    },
+    {
+      "id": "T05",
+      "messagesSha256": "beff2aea4b3de2fda9df11f41f894e80347c0c542483338145a850d6c833f159",
+      "raw": "{\"status\":\"unknown\",\"answer\":[]}",
+      "milliseconds": 1086,
+      "promptTokens": 1188,
+      "completionTokens": 54
+    }
+  ]
+}

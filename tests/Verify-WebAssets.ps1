@@ -23,6 +23,7 @@ $start.ArgumentList.Add("http://127.0.0.1:$Port")
 $start.Environment['ASPNETCORE_ENVIRONMENT'] = $Environment
 $start.Environment['DOTNET_ENVIRONMENT'] = $Environment
 $start.Environment['UNIVERSALAI_DATA_DIR'] = $checkDirectory
+$start.Environment['UNIVERSALAI_Telegram__AutoStart'] = 'false'
 $start.Environment['UNIVERSALAI_SERVER_TOKEN'] = 'asset-check-only'
 $serverProcess = [Diagnostics.Process]::Start($start)
 $stdout = $serverProcess.StandardOutput.ReadToEndAsync()

@@ -11,6 +11,7 @@ public sealed class BenchmarkExecutionContext
     public required string Directory { get; init; }
     public required ProviderProfileSnapshot Profile { get; init; }
     public required Func<IAIProvider> CreateProvider { get; init; }
+    public Func<IAIProvider, IAIProvider> RecordLocalProvider { get; init; } = provider => provider;
     public IReadOnlyList<BenchmarkHttpRequest> HttpRequests { get; init; } = [];
     public TextWriter Output { get; init; } = TextWriter.Null;
     public bool Interactive { get; init; }

@@ -15,6 +15,7 @@ function Start-TestProcess([string]$assembly, [int]$listenPort, [bool]$web) {
     $start.ArgumentList.Add('--urls'); $start.ArgumentList.Add("http://127.0.0.1:$listenPort")
     $start.Environment['ASPNETCORE_ENVIRONMENT'] = 'Production'
     $start.Environment['UNIVERSALAI_DATA_DIR'] = $checkRoot
+    $start.Environment['UNIVERSALAI_Telegram__AutoStart'] = 'false'
     $start.Environment['UNIVERSALAI_SERVER_TOKEN'] = ''
     $null = $start.Environment.Remove('PROXYAPI_API_KEY')
     $null = $start.Environment.Remove('GIGACHAT_AUTH_KEY')
@@ -47,14 +48,14 @@ try {
     $children += Start-TestProcess (Join-Path $projectRoot 'tests/UniversalAI.Checks/bin/Debug/net10.0/UniversalAI.Checks.dll') $FakePort $false
     $children += Start-TestProcess $webAssembly $Port $true
     Wait-Ready
-    $expected = @(1..25 | ForEach-Object { "day$_" })
+    $expected = @(1..30 | ForEach-Object { "day$_" })
     $definitions = Api 'benchmarks'
     if (($definitions.id -join ',') -ne ($expected -join ',')) { throw 'API benchmarks are not ordered numerically.' }
     $catalog = Invoke-WebRequest "$baseUrl/experiments"
     $options = [regex]::Matches($catalog.Content, '<option value="(day\d+)"').Groups | Where-Object Name -eq 1 | ForEach-Object Value
     if (($options -join ',') -ne ($expected -join ',')) { throw 'HTML selector order differs from API.' }
     $before = @(Api 'runs').Count
-    foreach ($day in 1..25) {
+    foreach ($day in 1..30) {
         $page = Invoke-WebRequest "$baseUrl/experiments/day$day"
         $decoded = [Net.WebUtility]::HtmlDecode($page.Content)
         if (!$decoded.Contains("День $day.") -or !$decoded.Contains('Результат:') -or !$decoded.Contains('SHA256')) { throw "Missing full source preview day$day" }
@@ -189,7 +190,7 @@ try {
         if ($page.StatusCode -ne 200) { throw 'Run page failed.' }
         Write-Output "OK: day$day, RunId=$($run.id), calls=$($run.completedCalls), checks=$(@($observations | Where-Object Passed).Count)/$($observations.Count)"
     }
-    Write-Output "OK: day1–day25 API/HTML order and previews; isolated dialogue memory and citations after restart; fourteen queue runs."
+    Write-Output "OK: day1–day30 API/HTML order and previews; isolated dialogue memory and citations after restart; fourteen queue runs."
     Write-Output "Artifacts: $checkRoot"
     if ($HoldForBrowser) {
         Write-Output "Browser: $baseUrl/experiments ; $baseUrl/runs/$($run.id)"

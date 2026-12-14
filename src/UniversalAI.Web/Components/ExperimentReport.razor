@@ -17,6 +17,12 @@
             <div><span>РАЗМЕРНОСТЬ ВЕКТОРА</span><strong>@indexing.Dimensions</strong><small>Общая модель LSA</small></div>
             <div><span>СОХРАНЕНО ИНДЕКСОВ</span><strong>@indexing.Strategies.Count</strong><small>JSON с текстом и векторами</small></div>
         }
+        else if (Documents.Hardware is { } hardware)
+        {
+            <div><span>ЛОКАЛЬНЫЕ ЗАПРОСЫ</span><strong>@hardware.Rows.Count</strong><small>Включая проверку переполнения</small></div>
+            <div><span>ПОТОКИ CPU</span><strong>@hardware.Threads</strong><small>@hardware.Cpu</small></div>
+            <div><span>ПИК RAM</span><strong>@(hardware.Rows.Count > 0 ? $"{hardware.Rows.Max(s => s.RamBytes) / 1048576d:N0} МиБ" : "Н/д")</strong><small>Рабочий набор llama-server</small></div>
+        }
         else
         {
         <div><span>ПРОЙДЕНО ПРОВЕРОК</span><strong>@(Documents.Outcomes.Sum(o => o.Total) == 0 ? "Н/д" : $"{Documents.Outcomes.Sum(o => o.Passed)} / {Documents.Outcomes.Sum(o => o.Total)}")</strong><small>С учётом вариантов и повторов</small></div>
@@ -38,7 +44,21 @@
     }
     @foreach (var notice in Documents.Notices) { <p class="document-note" role="status">@notice</p> }
     <section class="document-section"><div class="document-section-heading"><h3>Подробный отчёт</h3>@if (Documents.ReportFile != null) { <a class="screen-button" href="@($"/downloads/{Run.Id}/{Uri.EscapeDataString(Documents.ReportFile)}")">Скачать Markdown ↓</a> }</div>
-        @if (Documents.ReportText is { } text) { <ReadableReport Text="@text" /> }
+        @if (Documents.Hybrid is { } hybrid)
+        {
+            <p>Доступность облака до отключения и после него · @Reachability(hybrid.OnlineReachable) / @Reachability(hybrid.IsolatedReachable)</p>
+            @foreach (var row in hybrid.Rows)
+            {
+                <details><summary>@row.Probe.Id · @row.Reply.Route · @row.InputBytes байт</summary>
+                    <p style="white-space:pre-wrap">@row.Probe.Text</p>
+                    <p>@row.Reply.Reason @row.Reply.LocalError @row.Reply.CloudError</p>
+                    <strong>Qwen</strong><p style="white-space:pre-wrap">@row.Reply.Local?.Content</p>
+                    @if (row.Reply.Cloud is { } cloud) { <strong>@hybrid.CloudModel</strong><p style="white-space:pre-wrap">@cloud.Content</p> }
+                    <p class="muted">Ожидаемый маршрут · @row.Probe.ExpectedRoute. Эталон в ответе · @(row.FactFound ? "найден" : "не найден").</p>
+                </details>
+            }
+        }
+        else if (Documents.ReportText is { } text) { <ReadableReport Text="@text" /> }
         else { <div class="document-empty"><span>◫</span><h3>Подробный файл пока не записан</h3><p>Доступные измерения показаны выше. Исходные запросы, ответы и файлы остаются во вкладках этого прогона.</p></div> }
     </section>
     <footer class="document-provenance">Источник: артефакты прогона @Run.Id[..8] · Сценарий @Run.ScenarioVersion / оценивание @Run.ScorerVersion.<br />Стоимость — расчёт по снимку тарифов, не фактическое списание. Успешное выполнение протокола и качество ответов оцениваются отдельно.</footer>
@@ -48,6 +68,7 @@
     [Parameter, EditorRequired] public ExperimentDocuments Documents { get; set; } = new();
     [Parameter] public RunMetrics? Metrics { get; set; }
     private bool Active => Run.Status is RunStatus.Running or RunStatus.Queued;
+    private static string Reachability(bool? value) => value switch { true => "есть связь", false => "нет связи", null => "ожидание" };
     private bool Complete => Run.Status == RunStatus.Completed && Documents.ReportComplete != false;
     private string ReportTitle => Active ? "Промежуточный отчёт" : Complete ? "Итоговый отчёт" : "Частичный отчёт";
 }

@@ -13,6 +13,8 @@ public sealed class ExperimentDocuments
     public bool? ReportComplete { get; private set; }
     public string? ReportText { get; private set; }
     public Day21IndexBenchmark.Report? Indexing { get; private set; }
+    public Day26HardwareBenchmark.Report? Hardware { get; private set; }
+    public Day30HybridBenchmark.Report? Hybrid { get; private set; }
     public string? ReportFile { get; private set; }
     public ExperimentConclusion Conclusion { get; private set; } = ExperimentConclusion.Empty;
     public List<Outcome> Outcomes { get; } = [];
@@ -52,7 +54,7 @@ public sealed class ExperimentDocuments
         doc.ReportText = await Read("report.md");
         doc.ReportFile = doc.ReportText == null ? null : "report.md";
         JsonElement report = default;
-        if (await Read("report.json") is { } json)
+        if (run.BenchmarkId is not ("day26" or "day28") && await Read("report.json") is { } json)
         {
             try { using var parsed = JsonDocument.Parse(json); report = parsed.RootElement.Clone(); }
             catch (JsonException) { doc.Notices.Add("Отчёт ещё записывается. Оценки показаны только по доступным данным."); }
@@ -302,6 +304,50 @@ public sealed class ExperimentDocuments
             doc.Outcomes.Add(new("Ответ с ожидаемым фактом", dialogue.Facts, dialogue.Dialogues.Sum(d => d.Steps.Count), "Проверенная цитата из ожидаемого раздела."));
             doc.Conclusion = new(Day25DialogueBenchmark.Summary(dialogue), "В отчёте приведены реплики, поисковые запросы и страницы руководства.",
                 "Проверка удержания задачи учитывает цель, ограничения и ответ на последний вопрос.");
+        }
+        if (run.BenchmarkId == "day30" && report.ValueKind == JsonValueKind.Object && report.Deserialize<Day30HybridBenchmark.Report>(FileRunStore.Json) is { } hybrid)
+        {
+            doc.Hybrid = hybrid;
+            doc.Outcomes.Add(new("Вопросы остались на устройстве", hybrid.Retained, hybrid.Rows.Count, $"{hybrid.RetainedBytes} из {hybrid.TotalBytes} байт UTF-8."));
+            doc.Outcomes.Add(new("Совпадение маршрута", hybrid.Rows.Count(r => r.RouteMatched), hybrid.Rows.Count, "Ожидания заданы до прогона."));
+            doc.Outcomes.Add(new("Эталон найден в ответе", hybrid.Rows.Count(r => r.FactFound), hybrid.Rows.Count, "Проверка факта по сохранённому выражению."));
+            doc.Conclusion = new(Day30HybridBenchmark.Summary(hybrid), "Для оставшихся на устройстве вопросов расчёт использует токены Qwen.",
+                hybrid.Error ?? "Решения и оба ответа доступны в журнале.");
+        }
+        if (run.BenchmarkId == "day29" && report.ValueKind == JsonValueKind.Object && report.Deserialize<Day29OptimizationBenchmark.Report>(FileRunStore.Json) is { } optimization)
+        {
+            foreach (var s in optimization.Series)
+                doc.Outcomes.Add(new($"{s.Config.Model} · {s.Config.Window} · {s.Config.Template}", s.Correct, s.Rows.Count(r => r.Correct.HasValue),
+                    $"Пик RAM {s.PeakWorkingSetBytes / 1073741824d:F2} ГиБ · {s.MedianRate:F2} ток/с · до первого токена {s.MedianFirstMs / 1000:F2} с"));
+            doc.Conclusion = new(optimization.Selected is { } best ? $"Выбрана {best.Model} · окно {best.Window} · {best.Template}." : "Идёт сравнение локальных конфигураций.",
+                "При одинаковой точности учитываются пик RAM и время до первого текстового токена.", optimization.Error ?? "Результаты относятся к десяти вопросам по руководству Revit.");
+        }
+        if (view.LocalRag is { } localRag)
+        {
+            doc.ReportComplete = localRag.Completed;
+            foreach (var mode in new[] { Day28LocalRagBenchmark.Full, Day28LocalRagBenchmark.Compact, Day28LocalRagBenchmark.Cloud })
+            {
+                var controls = localRag.Rows.Where(r => !r.Trap).SelectMany(r => r.Measurements).Where(m => m.Mode == mode && m.Correct.HasValue).ToArray();
+                doc.Outcomes.Add(new(mode, controls.Count(m => m.Correct == true), controls.Length, "Все опорные факты в проверенных цитатах."));
+            }
+            doc.Conclusion = new(Day28LocalRagBenchmark.CompactFindings(localRag),
+                "Для Qwen измерены два размера выдачи, фактическое число токенов и стоимость повторов во времени.",
+                "DeepSeek — сохранённый облачный прогон дня 24. Полные ответы с источниками доступны ниже.");
+        }
+        if (run.BenchmarkId == "day27" && report.ValueKind == JsonValueKind.Object &&
+            report.Deserialize<Day27TelegramBenchmark.Report>(FileRunStore.Json) is { } telegram)
+        {
+            foreach (var check in telegram.Checks)
+                doc.Outcomes.Add(new(check.Stage, check.Passed ? 1 : 0, 1, check.Detail));
+            doc.Conclusion = new($"Успешных проверок: {telegram.Checks.Count(x => x.Passed)} из {telegram.Checks.Count}.", telegram.Error ?? "Реальная локальная Qwen3.5 9B.",
+                "Обновления Telegram воспроизводятся контрольным транспортом. В журнале видны промежуточные ответы и отказы.");
+        }
+        if (view.Hardware is { } hardware)
+        {
+            doc.Hardware = hardware;
+            doc.ReportComplete = hardware.Completed;
+            doc.Conclusion = new(string.Join(" ", hardware.Findings), $"Сохранено запросов к локальным моделям — {hardware.Rows.Count}.",
+                "Таблица содержит измерения для CPU и RAM машины, на которой запущен сервер.");
         }
         return doc;
     }

@@ -8,6 +8,7 @@ using UniversalAI.Configuration;
 using UniversalAI.Web;
 using UniversalAI.Web.Components;
 
+if (Console.IsOutputRedirected) Console.OutputEncoding = System.Text.Encoding.UTF8;
 var reportBenchmark = ReportBenchmarkHost.Load(ref args);
 var builder = WebApplication.CreateBuilder(args);
 // Build output resolves framework assets from the SDK/NuGet manifest, including
@@ -32,6 +33,8 @@ builder.Services.AddSingleton<IReportRunSource, FileReportRunSource>();
 reportBenchmark?.Use(builder.Services);
 builder.Services.AddSingleton<ReportScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ReportScheduler>());
+if (reportBenchmark == null && builder.Configuration.GetValue("Telegram:AutoStart", true))
+    builder.Services.AddHostedService<TelegramBotService>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddSingleton<WorkspaceAccess>();
 var protection = builder.Services.AddDataProtection().SetApplicationName("UniversalAI")

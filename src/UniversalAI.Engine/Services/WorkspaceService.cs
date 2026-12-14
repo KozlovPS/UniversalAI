@@ -60,6 +60,8 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
     public Task<IReadOnlyList<string>> ModelsAsync(int id, CancellationToken ct = default) => InScopeAsync(async sp =>
     {
         var provider = await sp.GetRequiredService<ProviderManager>().GetProviderForConversationAsync(id, ct);
+        if (provider is UniversalAI.Providers.Local.LlamaCppProvider local)
+            return [local.ModelId];
         if (provider is UniversalAI.Providers.OpenAICompatible.OpenAICompatibleProvider compatible)
             return (IReadOnlyList<string>)(await compatible.GetModelsAsync(ct)).Select(m => m.Id).ToList();
         return [(await InfoAsync(sp.GetRequiredService<ConversationService>(), id)).Model];
@@ -105,11 +107,12 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
     public Task<ConversationInfo> CreateAsync(CreateConversationRequest request, CancellationToken ct = default) => InScopeAsync(async sp =>
     {
         var profile = profiles.Get(request.ProviderId ?? profiles.DefaultId);
+        string model = profile.ResolveModel(request.Model);
         var agent = sp.GetRequiredService<AgentRegistry>().Get(request.AgentId);
         var service = sp.GetRequiredService<ConversationService>();
         int id = await service.CreateConversationAsync(ct);
         var c = (await service.GetConversationAsync(id))!;
-        c.ProviderProfileId = profile.Id; c.Model = request.Model ?? profile.DefaultModel; c.AgentId = request.AgentId;
+        c.ProviderProfileId = profile.Id; c.Model = model; c.AgentId = request.AgentId;
         if (!string.IsNullOrWhiteSpace(request.Title)) c.Title = request.Title.Trim();
         await service.PrepareOpeningMessageAsync(c, agent.OpeningMessage, ct);
         await sp.GetRequiredService<AppDbContext>().SaveChangesAsync(ct);
@@ -132,6 +135,8 @@ public sealed class WorkspaceService(IServiceScopeFactory scopes, ConversationGa
             var service = sp.GetRequiredService<ConversationService>();
             var c = await service.GetConversationAsync(id) ?? throw new KeyNotFoundException("Диалог не найден.");
             ValidateSettings(settings);
+            if (settings.Model != null && (settings.ProviderId ?? c.ProviderProfileId) is { } selected)
+                profiles.Get(selected).ResolveModel(settings.Model);
             if (settings.AgentId != null)
             {
                 var agent = sp.GetRequiredService<AgentRegistry>().Get(settings.AgentId);

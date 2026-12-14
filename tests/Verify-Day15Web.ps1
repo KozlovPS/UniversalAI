@@ -15,6 +15,7 @@ function Start-TestProcess([string]$assembly, [int]$listenPort, [bool]$web) {
     $start.ArgumentList.Add('--urls'); $start.ArgumentList.Add("http://127.0.0.1:$listenPort")
     $start.Environment['ASPNETCORE_ENVIRONMENT'] = 'Production'
     $start.Environment['UNIVERSALAI_DATA_DIR'] = $checkRoot
+    $start.Environment['UNIVERSALAI_Telegram__AutoStart'] = 'false'
     $start.Environment['UNIVERSALAI_SERVER_TOKEN'] = ''
     $start.Environment['UNIVERSALAI_Providers__Default'] = 'ollama'
     $start.Environment['UNIVERSALAI_Providers__Profiles__2__BaseUrl'] = "http://127.0.0.1:$FakePort/v1"

@@ -1,0 +1,50 @@
+<div class="rag-prompt">
+    <span class="speaker-label">@Rag.Label · @(Rag.Trap ? "Вопрос-ловушка" : "Контрольный вопрос")</span>
+    <div class="speech-text rag-question">@Rag.Question</div>
+    @if (Rag.Retry != null)
+    {
+        <p class="rag-retry">@Rag.Retry</p>
+    }
+    @for (int i = 0; i < Rag.Sources.Length; i++)
+    {
+        var source = Rag.Sources[i];
+        bool startsWithTitle = source.Text.StartsWith(source.Section + "\n", StringComparison.Ordinal) ||
+            source.Text.StartsWith(source.Section + "\r\n", StringComparison.Ordinal);
+        <section class="rag-source">
+            <header>
+                <span>Источник @(i + 1) из @Rag.Sources.Length</span>
+                @if (source.Pages != null) { <span>Стр. @source.Pages PDF</span> }
+            </header>
+            @if (!startsWithTitle) { <strong>@source.Section</strong> }
+            <div class="rag-file">@source.SourceFile · @source.ChunkId</div>
+            <div class="speech-text rag-source-text @(startsWithTitle ? "with-heading" : "")">@SourceText(source)</div>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RagExchange Rag { get; set; } = default!;
+    [Parameter] public bool ShowCitations { get; set; }
+
+    // Keep the PDF text exact. Render even HTML-like source text through Blazor's encoding.
+    private RenderFragment SourceText(RagExchange.Source source) => builder =>
+    {
+        int cursor = 0;
+        if (ShowCitations)
+        {
+            var matches = Rag.Quotes.Where(q => q.Pages != null && q.ChunkId == source.ChunkId && q.Text.Length > 0)
+                .Select(q => (Position: source.Text.IndexOf(q.Text, StringComparison.Ordinal), q.Text))
+                .OrderBy(q => q.Position);
+            foreach (var match in matches)
+            {
+                if (match.Position < cursor) continue;
+                builder.AddContent(0, source.Text[cursor..match.Position]);
+                builder.OpenElement(1, "mark");
+                builder.AddContent(2, match.Text);
+                builder.CloseElement();
+                cursor = match.Position + match.Text.Length;
+            }
+        }
+        builder.AddContent(3, source.Text[cursor..]);
+    };
+}

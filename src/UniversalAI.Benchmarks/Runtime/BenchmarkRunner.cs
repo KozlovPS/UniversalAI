@@ -7,6 +7,7 @@ using UniversalAI.Configuration;
 using UniversalAI.Core;
 using UniversalAI.Core.Capabilities;
 using UniversalAI.Providers;
+using UniversalAI.Providers.Local;
 using UniversalAI.Services.Orchestration;
 using UniversalAI.Services.Providers;
 
@@ -21,16 +22,27 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
         var benchmark = registry.Get(benchmarkId);
         string id = benchmark.Definition.Id;
         bool localRewrite = id == "day23" && settings.ProviderId == "lsa";
-        bool local = id is "day18" or "day21" || localRewrite;
+        bool local = id is "day18" or "day21" or "day26" or "day27" or "day28" or "day29" || localRewrite;
         var profile = id switch
         {
             "day18" => new ProviderProfile { Id = "mcp", Name = "MCP", Type = "Local", RequireApiKey = false },
             "day21" => new ProviderProfile { Id = "lsa", Name = "Локальный индекс", Type = "Local", RequireApiKey = false },
+            "day27" or "day28" => new ProviderProfile { Id = "llama.cpp", Name = "llama.cpp CPU", Type = "Local", RequireApiKey = false, DefaultModel = LocalChatGeneration.Model },
+            "day29" => new ProviderProfile { Id = "llama.cpp", Name = "llama.cpp CPU", Type = "Local", RequireApiKey = false, DefaultModel = Day29OptimizationBenchmark.Models },
+            "day26" => new ProviderProfile { Id = "llama.cpp", Name = "llama.cpp CPU", Type = "Local", RequireApiKey = false, DefaultModel = Day26HardwareBenchmark.Models },
             "day23" when localRewrite => new ProviderProfile { Id = "lsa", Name = "Локальная модель запроса", Type = "Local", RequireApiKey = false, DefaultModel = Day23RetrievalBenchmark.LocalModel },
             _ => profileOverride ?? profiles.Get(settings.ProviderId)
         };
+        if (id == "day30" && (profile.Id != "proxyapi" || profile.Type != "OpenAICompatible" ||
+            !Uri.TryCreate(profile.BaseUrl, UriKind.Absolute, out var cloud) || cloud.IsLoopback || cloud.Scheme != "https"))
+            throw new ArgumentException("Для гибридного эксперимента требуется серверный HTTPS-профиль ProxyAPI.");
         if (settings.Keep < 2 || settings.Batch < 1) throw new ArgumentException("keep >= 2, batch >= 1.");
-        if (!local && profile.Type != "OpenAICompatible") throw new ArgumentException("Эти бенчмарки используют протокол OpenAI-compatible.");
+        if (!local && profile.Type is not ("OpenAICompatible" or LlamaCppProvider.ProviderType)) throw new ArgumentException("Эти бенчмарки используют протокол OpenAI-compatible.");
+        if (profile.Type == LlamaCppProvider.ProviderType)
+        {
+            profile.ResolveModel(settings.Model);
+            if (id == "day8") settings = settings with { ContextWindowTokens = LlamaCppProvider.ContextWindow };
+        }
         if (benchmarkId == "day5" && profile.Id != "proxyapi")
             throw new ArgumentException("Day-5 сравнивает зафиксированные облачные модели. Для локальной модели используйте другой эксперимент.");
         if (benchmarkId == "day3" && profile.ModelCapabilities?.SupportsReasoningEffort == false)
@@ -39,7 +51,11 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
         var frozenProfile = JsonSerializer.Deserialize<ProviderProfile>(JsonSerializer.Serialize(profile))!;
         string model = id == "day18" ? Day18ReportBenchmark.NoModel : id == "day21" ? Indexing.CorpusEmbedding.Model : settings.Model ?? (benchmarkId is "day2" or "day4" or "day8" or "day9" or "day10" && profile.Id == "proxyapi"
             ? "openai/gpt-4o-mini" : profile.DefaultModel);
+        if (id is "day27" or "day28") model = LocalChatGeneration.Model;
+        if (id == "day28") settings = settings with { ContextWindowTokens = LlamaCppProvider.ContextWindow };
+        if (id == "day29") { model = Day29OptimizationBenchmark.Models; settings = settings with { ContextWindowTokens = Day29OptimizationBenchmark.Variants[0].Window }; }
         if (localRewrite) model = Day23RetrievalBenchmark.LocalModel;
+        if (id == "day26") model = Day26HardwareBenchmark.Models;
         if (string.IsNullOrWhiteSpace(model)) throw new ArgumentException("Укажите модель.");
         var run = new BenchmarkRun
         {
@@ -72,17 +88,20 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
             await SnapshotFile.WriteAllTextAsync(Path.Combine(store.GetDirectory(run.Id), "pricing.json"),
                 JsonSerializer.Serialize(PricingCatalog.Default, FileRunStore.Json), ct);
             writer.WriteLine($"ИСХОДНОЕ ЗАДАНИЕ БЕЗ СОКРАЩЕНИЙ\n{materials.AssignmentSource}\n{materials.Assignment}\nКОНЕЦ ИСХОДНОГО ЗАДАНИЯ\n");
-            bool local = run.BenchmarkId is "day18" or "day21" || (run.BenchmarkId == "day23" && run.Provider.Id == "lsa");
+            bool local = run.BenchmarkId is "day18" or "day21" or "day26" or "day27" or "day28" or "day29" || (run.BenchmarkId == "day23" && run.Provider.Id == "lsa");
             if (local) await saveMaterials.Value;
-            var recorder = local ? null : new RecordingProvider(providers.Create(run.Provider), directory, ct, async () =>
+            int callNumber = run.CompletedCalls;
+            RecordingProvider Record(IAIProvider inner) => new(inner, directory, ct, async () =>
             {
                 run = run with { CompletedCalls = run.CompletedCalls + 1 };
                 await store.SaveAsync(run, CancellationToken.None);
-            }, () => saveMaterials.Value, run.BenchmarkId is "day16" or "day17" or "day19" or "day20");
+            }, () => saveMaterials.Value, run.BenchmarkId is "day16" or "day17" or "day19" or "day20" or "day26" or "day27" or "day28" or "day29" or "day30", () => Interlocked.Increment(ref callNumber));
+            var recorder = local ? null : Record(providers.Create(run.Provider));
             int code = await registry.Get(run.BenchmarkId).ExecuteAsync(run.Settings, new BenchmarkExecutionContext
             {
                 Directory = directory, Profile = new(run.Provider.Name, run.Provider.BaseUrl, run.Provider.ApiKeyEnvironmentVariable ?? "", run.Provider.ModelCapabilities),
                 CreateProvider = () => recorder ?? throw new InvalidOperationException("Этот эксперимент выполняется без модели."),
+                RecordLocalProvider = Record,
                 Output = writer, Interactive = interactive, CancellationToken = ct, HttpRequests = recorder?.HttpRequests ?? []
             });
             ct.ThrowIfCancellationRequested();
@@ -116,9 +135,8 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
     }
 
     private sealed class RecordingProvider(IAIProvider inner, string directory, CancellationToken runToken,
-        Func<Task> progress, Func<Task> saveMaterials, bool captureHttpBody) : IAIProvider
+        Func<Task> progress, Func<Task> saveMaterials, bool captureHttpBody, Func<int> nextNumber) : IAIProvider
     {
-        private int _number;
         private readonly List<BenchmarkHttpRequest> _httpRequests = [];
         public IReadOnlyList<BenchmarkHttpRequest> HttpRequests => _httpRequests;
         public string Name => inner.Name;
@@ -128,7 +146,7 @@ public sealed class BenchmarkRunner(BenchmarkRegistry registry, FileRunStore sto
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(runToken, cancellationToken);
             linked.Token.ThrowIfCancellationRequested();
             await saveMaterials();
-            int number = ++_number;
+            int number = nextNumber();
             var clock = Stopwatch.StartNew();
             string kind = request.Messages.FirstOrDefault()?.Content is { } prompt &&
                 (prompt.StartsWith("Сожми историю", StringComparison.Ordinal) || prompt == UniversalAI.Services.Context.StickyFactsMemory.Instructions || prompt == UniversalAI.Services.Context.UserProfileMemory.Instructions)
@@ -209,6 +227,11 @@ public static class BenchmarkRegistration
         services.AddSingleton<IBenchmark, Day23RetrievalBenchmark>();
         services.AddSingleton<IBenchmark, Day24CitationBenchmark>();
         services.AddSingleton<IBenchmark, Day25DialogueBenchmark>();
+        services.AddSingleton<IBenchmark, Day26HardwareBenchmark>();
+        services.AddSingleton<IBenchmark, Day27TelegramBenchmark>();
+        services.AddSingleton<IBenchmark, Day28LocalRagBenchmark>();
+        services.AddSingleton<IBenchmark, Day29OptimizationBenchmark>();
+        services.AddSingleton<IBenchmark, Day30HybridBenchmark>();
         services.AddScoped<Services.Agents.IAgent, Indexing.RevitConversationAgent>();
         services.AddScoped<Services.Agents.IAgent, Indexing.RevitCitationAgent>();
         services.AddScoped<Services.Agents.IAgent, Indexing.RevitManualAgent>();
